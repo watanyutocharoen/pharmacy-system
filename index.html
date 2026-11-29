@@ -5,7 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#1a73e8">
 <title>CH9 Airport Hospital : Inventory Location System</title>
+<link rel="icon" href="logo-mark.png">
+<link rel="apple-touch-icon" href="logo.png">
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <style>
 /* ============================================================ BASE ============================================================ */
 *{box-sizing:border-box;margin:0;padding:0}
@@ -19,6 +23,8 @@ body{font-family:'Segoe UI','Sarabun',sans-serif;background:var(--light-bg);colo
 /* ============================================================ HEADER ============================================================ */
 .header{background:var(--primary);color:#fff;padding:14px 16px 10px;position:sticky;top:0;z-index:100;box-shadow:0 2px 8px rgba(0,0,0,.2)}
 .header h1{font-size:17px;font-weight:700}
+.hdr-row{display:flex;align-items:center;gap:11px}
+.hdr-logo{width:46px;height:46px;background:#fff;border-radius:10px;padding:3px;flex-shrink:0;object-fit:contain}
 .header p{font-size:11px;opacity:.85;margin-top:2px}
 
 /* ============================================================ BOTTOM NAV ============================================================ */
@@ -169,6 +175,22 @@ input:focus,textarea:focus{outline:none;border-color:var(--primary)}
 .inv-right{text-align:right;flex-shrink:0}
 .inv-qty{font-size:15px;font-weight:800}
 .inv-unit{font-size:10px;color:var(--gray)}
+.drug-img-wrap{position:relative;background:#f1f3f4;display:flex;align-items:center;justify-content:center;min-height:56px}
+.drug-img{width:100%;max-height:230px;object-fit:contain;display:block;cursor:zoom-in;background:#fff}
+.drug-img-empty{font-size:12px;color:var(--gray);padding:12px}
+.img-actions{display:flex;gap:6px;padding:8px 14px;border-top:1px solid var(--border)}
+.img-actions .btn{padding:7px 10px;font-size:12px}
+.inv-thumb{width:38px;height:38px;border-radius:6px;object-fit:cover;flex-shrink:0;background:#f1f3f4}
+#img-viewer{position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:400;display:none;align-items:center;justify-content:center;padding:16px}
+#img-viewer img{max-width:100%;max-height:100%;border-radius:8px}
+.lbl-list{max-height:42vh;overflow-y:auto;border:1px solid var(--border);border-radius:10px;padding:2px 10px;margin-bottom:12px}
+.lbl-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #eee;font-size:13px}
+.lbl-row:last-child{border-bottom:none}
+.lbl-row input{width:18px;height:18px;flex-shrink:0}
+.lbl-mode{display:flex;gap:6px;margin-bottom:12px}
+.lbl-mode label{flex:1;border:1.5px solid var(--border);border-radius:10px;padding:8px;font-size:12px;cursor:pointer;line-height:1.4}
+.lbl-mode input{margin-right:4px}
+.lbl-mode label:has(input:checked){border-color:var(--primary);background:#e8f0fe}
 .inv-conv{font-size:10px;color:var(--primary);font-weight:600}
 .conv-box{background:#e8f0fe;color:#1a56b8;border-radius:10px;padding:8px 12px;font-size:12px;font-weight:600;margin-top:10px;line-height:1.6}
 .unit-toggle{display:flex;gap:6px;margin-bottom:8px}
@@ -212,10 +234,19 @@ input:focus,textarea:focus{outline:none;border-color:var(--primary)}
 
 <!-- ===== HEADER ===== -->
 <div class="header">
-  <h1>CH9 Airport Hospital</h1>
-  <p style="font-size:12px;opacity:.95;font-weight:600;margin-top:1px">Inventory Location System</p>
-  <p id="hdr-sub">กำลังโหลดข้อมูล...</p>
+  <div class="hdr-row">
+    <img src="logo-mark.png" class="hdr-logo" alt="CH9 Airport Hospital">
+    <div style="min-width:0">
+      <h1>CH9 Airport Hospital</h1>
+      <p style="font-size:12px;opacity:.95;font-weight:600;margin-top:1px">Inventory Location System</p>
+      <p id="hdr-sub">กำลังโหลดข้อมูล...</p>
+    </div>
+  </div>
 </div>
+
+<!-- Image viewer -->
+<div id="img-viewer" onclick="this.style.display='none'"><img id="img-viewer-img" alt=""></div>
+<input type="file" id="img-file" accept="image/*" style="display:none" onchange="handleImageFile(this)">
 
 <!-- ===================================================
      PAGE 1 : ค้นหา / สแกน
@@ -295,6 +326,15 @@ input:focus,textarea:focus{outline:none;border-color:var(--primary)}
 
     <!-- ข้อมูลยา -->
     <div class="drug-card">
+      <div class="drug-img-wrap" id="res-img-wrap">
+        <img class="drug-img" id="res-img" alt="" style="display:none" onclick="viewImage(this.src)">
+        <div class="drug-img-empty" id="res-img-empty">ยังไม่มีรูปยา</div>
+      </div>
+      <div class="img-actions">
+        <button class="btn btn-outline btn-sm" onclick="pickImage(true)">📷 ถ่ายรูป</button>
+        <button class="btn btn-outline btn-sm" onclick="pickImage(false)">🖼️ เลือกรูป</button>
+        <button class="btn btn-gray btn-sm" id="res-img-del" onclick="deleteImage()" style="display:none;flex:0 0 auto;width:auto">🗑️</button>
+      </div>
       <div class="drug-card-top">
         <div style="flex:1;min-width:0">
           <div class="drug-name" id="res-name">-</div>
@@ -344,6 +384,10 @@ input:focus,textarea:focus{outline:none;border-color:var(--primary)}
       <button class="btn btn-outline btn-sm" onclick="openModal('location')">📍 แก้ตำแหน่ง</button>
       <button class="btn btn-outline btn-sm" onclick="openModal('minmax')">⚙️ แก้ Min-Max</button>
     </div>
+    <div class="btn-row" style="margin-bottom:8px">
+      <button class="btn btn-outline btn-sm" onclick="editCurrentDrug()">✏️ แก้ไขข้อมูลยา</button>
+      <button class="btn btn-outline btn-sm" onclick="printLabels([currentDrug], 'roll')">🏷️ พิมพ์ป้าย Shelf</button>
+    </div>
     <button class="btn btn-gray btn-sm" onclick="toggleHistory()">📋 ดู/ซ่อนประวัติการเคลื่อนไหว</button>
 
     <!-- ประวัติ -->
@@ -368,9 +412,10 @@ input:focus,textarea:focus{outline:none;border-color:var(--primary)}
       <option value="ปกติ">ปกติ</option>
     </select>
   </div>
-  <button class="btn btn-warning btn-sm" onclick="printReport()" style="margin-bottom:10px">
-    🖨️ พิมพ์รายการสั่งซื้อ (≤ Min)
-  </button>
+  <div class="btn-row" style="margin-bottom:10px">
+    <button class="btn btn-warning btn-sm" onclick="printReport()">🖨️ รายการสั่งซื้อ (≤ Min)</button>
+    <button class="btn btn-primary btn-sm" onclick="openLabelModal()">🏷️ พิมพ์ป้าย Shelf</button>
+  </div>
   <div class="loading" id="inv-loading"><div class="spinner"></div>กำลังโหลด...</div>
   <div class="card" style="padding:0 14px;display:none" id="inv-card"><div id="inv-list"></div></div>
   <div class="empty" id="inv-empty" style="display:none"><p>ไม่พบรายการ</p></div>
@@ -610,6 +655,30 @@ input:focus,textarea:focus{outline:none;border-color:var(--primary)}
 </div>
 
 <!-- ===================================================
+     MODAL: พิมพ์ป้าย Shelf
+     =================================================== -->
+<div class="modal-overlay" id="modal-labels">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2>🏷️ พิมพ์ป้าย Shelf (5 × 2.5 cm)</h2>
+    <div class="lbl-mode">
+      <label><input type="radio" name="lbl-mode" value="roll" checked>เครื่องพิมพ์สติ๊กเกอร์<br><span style="color:var(--gray)">1 ดวง / หน้า 50×25 mm</span></label>
+      <label><input type="radio" name="lbl-mode" value="a4">กระดาษ A4<br><span style="color:var(--gray)">เรียงหลายดวง มีเส้นตัด</span></label>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:13px">
+      <label style="display:flex;align-items:center;gap:6px;font-weight:600"><input type="checkbox" id="lbl-all" checked onchange="toggleAllLabels(this.checked)" style="width:18px;height:18px">เลือกทั้งหมด</label>
+      <span id="lbl-count" style="color:var(--gray)"></span>
+    </div>
+    <div class="lbl-list" id="lbl-list"></div>
+    <div id="lbl-alert"></div>
+    <div class="btn-row">
+      <button class="btn btn-gray" onclick="closeModal('labels')">ยกเลิก</button>
+      <button class="btn btn-primary" onclick="submitLabels()">🖨️ พิมพ์ป้าย</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================================================
      SEARCHABLE SELECT OVERLAY (ใช้ร่วมกันทุก dropdown)
      =================================================== -->
 <div id="ss-overlay" onclick="ssClickOutside(event)">
@@ -784,6 +853,13 @@ window.addEventListener('load', function() {
   }
 
   loadLists();
+
+  // เปิดจาก QR บนป้าย: ?bc=BARCODE → ค้นหายาทันที
+  var bc = new URLSearchParams(location.search).get('bc');
+  if (bc) {
+    document.getElementById('search-bc').value = bc;
+    doSearch();
+  }
 });
 
 async function loadLists() {
@@ -854,7 +930,7 @@ function startAddScanner() {
     { fps: 10, qrbox: { width: 250, height: 120 } },
     function(decodedText) {
       stopAddScanner();
-      handleAddScan(decodedText);
+      handleAddScan(extractBarcode(decodedText));
     },
     function() {}
   ).catch(function(err) {
@@ -947,7 +1023,7 @@ function doStartScanner() {
     { facingMode: 'environment' },
     { fps: 10, qrbox: { width: 250, height: 120 } },
     function(decodedText) {
-      document.getElementById(scanTargetId).value = decodedText;
+      document.getElementById(scanTargetId).value = extractBarcode(decodedText);
       stopScanner();
       if (scanTargetId === 'search-bc') doSearch();
     },
@@ -990,7 +1066,8 @@ function resetScan() {
 // SEARCH
 // ============================================================
 async function doSearch() {
-  var q = document.getElementById('search-bc').value.trim();
+  var q = extractBarcode(document.getElementById('search-bc').value);
+  document.getElementById('search-bc').value = q;
   if (!q) { setAlert('search-alert', 'กรุณากรอกบาร์โค้ด, รหัสยา หรือชื่อยา', 'danger'); return; }
 
   document.getElementById('search-loading').style.display = 'flex';
@@ -1047,6 +1124,7 @@ function renderSearchList(drugs) {
     drugs.map(function(d) {
       var col = cmap[d.stock_status] || 'var(--primary)';
       return '<div class="inv-item" onclick="selectSearchResult(\'' + String(d.barcode).replace(/'/g,"\\'") + '\')">' +
+        thumbHtml(d) +
         '<div class="inv-loc">' + (d.location || '?') + '</div>' +
         '<div class="inv-info">' +
           '<div class="inv-name">' + d.drug_name + '</div>' +
@@ -1090,6 +1168,7 @@ function renderDrugCard(d) {
     conv.style.display = 'none';
   }
   document.getElementById('res-updated').textContent = d.last_updated || '-';
+  renderDrugImage(d);
 
   var badgeMap = {
     'ปกติ':       ['sbadge-ok',    '✓ ปกติ'],
@@ -1203,6 +1282,7 @@ function filterInv() {
   document.getElementById('inv-list').innerHTML = filtered.map(function(d) {
     var col = cmap[d.stock_status] || 'var(--primary)';
     return '<div class="inv-item" onclick="jumpTo(\'' + String(d.barcode).replace(/'/g,"\\'") + '\')">' +
+      thumbHtml(d) +
       '<div class="inv-loc">' + (d.location || '?') + '</div>' +
       '<div class="inv-info">' +
         '<div class="inv-name">' + d.drug_name + '</div>' +
@@ -1279,7 +1359,8 @@ function printReport() {
     '@media print{button{display:none}}' +
     '</style></head><body>' +
     '<button onclick="window.print()" style="background:#1a73e8;color:#fff;border:none;padding:10px 20px;border-radius:8px;font-size:14px;cursor:pointer;margin-bottom:16px">🖨️ พิมพ์รายงาน</button>' +
-    '<h2>รายการยาที่ต้องสั่งซื้อ</h2>' +
+    '<div style="display:flex;align-items:center;gap:12px;margin-bottom:6px"><img src="' + assetUrl('logo.png') + '" style="height:64px">' +
+    '<div><h2>รายการยาที่ต้องสั่งซื้อ</h2><div style="font-size:13px;color:#5f6368">แผนกเภสัชกรรม โรงพยาบาลจุฬารัตน์ 9 แอร์พอร์ต</div></div></div>' +
     '<p class="sub">พิมพ์เมื่อ: ' + now + ' | รวม ' + low.length + ' รายการ</p>' +
     '<table><thead><tr><th>#</th><th>รหัส</th><th>ชื่อยา</th><th>ตำแหน่ง</th><th>คงเหลือ</th><th>Min</th><th>Max</th><th>แนะนำสั่ง (เติมถึง Max)</th></tr></thead>' +
     '<tbody>' + rows + '</tbody></table>' +
@@ -1610,6 +1691,274 @@ function updatePackHint() {
   var hint  = document.getElementById('add-pack-hint');
   hint.textContent = (unit && room && pack > 0) ? '📦 1 ' + unit + ' = ' + fmtNum(pack) + ' ' + room : '';
   document.querySelectorAll('.add-unit-lbl').forEach(function(s) { s.textContent = unit ? '(' + unit + ')' : ''; });
+}
+
+// ============================================================
+// IMAGES (รูปยาเก็บใน Google Drive)
+// ============================================================
+function imgUrl(id, w) { return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w' + (w || 600); }
+
+function thumbHtml(d) {
+  return d.image_id
+    ? '<img class="inv-thumb" loading="lazy" src="' + imgUrl(d.image_id, 120) + '" alt="">'
+    : '';
+}
+
+function renderDrugImage(d) {
+  var img = document.getElementById('res-img');
+  var empty = document.getElementById('res-img-empty');
+  if (d.image_id) {
+    img.src = imgUrl(d.image_id, 800);
+    img.style.display = 'block';
+    empty.style.display = 'none';
+    document.getElementById('res-img-del').style.display = 'block';
+  } else {
+    img.removeAttribute('src');
+    img.style.display = 'none';
+    empty.style.display = 'block';
+    empty.textContent = 'ยังไม่มีรูปยา';
+    document.getElementById('res-img-del').style.display = 'none';
+  }
+}
+
+function viewImage(src) {
+  if (!src) return;
+  document.getElementById('img-viewer-img').src = src.replace(/sz=w\d+/, 'sz=w1600');
+  document.getElementById('img-viewer').style.display = 'flex';
+}
+
+function pickImage(useCamera) {
+  if (!currentDrug) return;
+  var inp = document.getElementById('img-file');
+  if (useCamera) inp.setAttribute('capture', 'environment'); else inp.removeAttribute('capture');
+  inp.value = '';
+  inp.click();
+}
+
+// ย่อรูปให้ไม่เกิน 1000px แล้วแปลงเป็น JPEG ก่อนส่ง (ส่งเร็ว ไม่เปลืองพื้นที่)
+function resizeImage(file, maxSide) {
+  return new Promise(function(resolve, reject) {
+    var reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = function() {
+      var im = new Image();
+      im.onerror = reject;
+      im.onload = function() {
+        var sc = Math.min(1, maxSide / Math.max(im.width, im.height));
+        var c = document.createElement('canvas');
+        c.width = Math.round(im.width * sc); c.height = Math.round(im.height * sc);
+        var ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(im, 0, 0, c.width, c.height);
+        resolve(c.toDataURL('image/jpeg', 0.82));
+      };
+      im.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function handleImageFile(inp) {
+  var file = inp.files && inp.files[0];
+  if (!file || !currentDrug) return;
+  var drug = currentDrug;
+  try {
+    var dataUrl = await resizeImage(file, 1000);
+    // แสดงตัวอย่างทันที
+    var img = document.getElementById('res-img');
+    img.src = dataUrl; img.style.display = 'block';
+    document.getElementById('res-img-empty').style.display = 'none';
+    showToast('⏳ กำลังอัปโหลดรูป...', 'dark', 15000);
+    var res = await apiPost({ action: 'uploadImage', barcode: drug.barcode, image: dataUrl, mime: 'image/jpeg' });
+    if (res.status === 'ok') {
+      drug.image_id = res.image_id;
+      allDrugs.forEach(function(d) { if (String(d.barcode) === String(drug.barcode)) d.image_id = res.image_id; });
+      document.getElementById('res-img-del').style.display = 'block';
+      showToast('✅ บันทึกรูปยาสำเร็จ', 'success', 2500);
+    } else {
+      renderDrugImage(drug);
+      showToast('❌ ' + res.message, 'danger', 4000);
+    }
+  } catch (e) {
+    renderDrugImage(drug);
+    showToast('❌ อัปโหลดรูปไม่สำเร็จ: ' + e, 'danger', 4000);
+  }
+}
+
+async function deleteImage() {
+  if (!currentDrug || !currentDrug.image_id) return;
+  var drug = currentDrug;
+  showToast('⏳ กำลังลบรูป...', 'dark', 8000);
+  var res = await apiPost({ action: 'removeImage', barcode: drug.barcode });
+  if (res.status === 'ok') {
+    drug.image_id = '';
+    allDrugs.forEach(function(d) { if (String(d.barcode) === String(drug.barcode)) d.image_id = ''; });
+    renderDrugImage(drug);
+    showToast('✅ ลบรูปแล้ว', 'success', 2000);
+  } else {
+    showToast('❌ ' + res.message, 'danger', 3000);
+  }
+}
+
+// ============================================================
+// EDIT จากหน้าข้อมูลยา
+// ============================================================
+function editCurrentDrug() {
+  if (!currentDrug) return;
+  showPage('add', document.querySelectorAll('.nav-btn')[2]);
+  fillAddForm(currentDrug);
+  isEditMode = true;
+  pendingEditDrug = currentDrug;
+  updateAddFormTitle(true);
+  window.scrollTo(0, 0);
+}
+
+// QR บนป้ายเป็น URL ...?bc=xxx — ดึงเฉพาะเลขบาร์โค้ดออกมา
+function extractBarcode(text) {
+  text = String(text || '').trim();
+  if (/^https?:\/\//i.test(text)) {
+    try {
+      var bc = new URL(text).searchParams.get('bc');
+      if (bc) return bc.trim();
+    } catch (e) {}
+  }
+  return text;
+}
+
+// ============================================================
+// SHELF LABELS 50 × 25 mm
+// ============================================================
+function assetUrl(name) { return new URL(name, location.href).href; }
+// โลโก้ขนาดเล็กฝังในโค้ด ใช้บนป้าย (พิมพ์ได้แม้หน้าต่างพิมพ์โหลดไฟล์ไม่ทัน)
+var LABEL_LOGO = 'data:image/png;base64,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';
+function appUrl() { return location.origin + location.pathname; }
+
+function escHtml(t) {
+  return String(t == null ? '' : t).replace(/[&<>"']/g, function(c) {
+    return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c];
+  });
+}
+
+async function openLabelModal() {
+  if (allDrugs.length === 0) {
+    var res = await apiGet({ action: 'getAll' });
+    allDrugs = res.drugs || [];
+  }
+  // ใช้รายการที่กรองอยู่ในหน้าคงคลัง
+  var q  = document.getElementById('inv-q').value.toLowerCase().trim();
+  var st = document.getElementById('inv-status').value;
+  var list = allDrugs.filter(function(d) {
+    var mq = !q || String(d.drug_name).toLowerCase().includes(q) || String(d.drug_code).toLowerCase().includes(q) || String(d.barcode).toLowerCase().includes(q);
+    return mq && (!st || d.stock_status === st);
+  });
+  document.getElementById('lbl-list').innerHTML = list.map(function(d, i) {
+    return '<label class="lbl-row"><input type="checkbox" class="lbl-chk" value="' + escHtml(d.barcode) + '" checked onchange="updateLabelCount()">' +
+      '<span style="flex:1;min-width:0"><b>' + escHtml(d.drug_code) + '</b> · ' + escHtml(d.drug_name) +
+      '<br><span style="color:var(--gray);font-size:11px">' + escHtml(d.location || '-') + '</span></span></label>';
+  }).join('') || '<div class="empty"><p>ไม่มีรายการ</p></div>';
+  document.getElementById('lbl-all').checked = true;
+  document.getElementById('lbl-alert').innerHTML = '';
+  updateLabelCount();
+  document.getElementById('modal-labels').classList.add('show');
+}
+
+function toggleAllLabels(on) {
+  document.querySelectorAll('.lbl-chk').forEach(function(c) { c.checked = on; });
+  updateLabelCount();
+}
+
+function updateLabelCount() {
+  var n = document.querySelectorAll('.lbl-chk:checked').length;
+  document.getElementById('lbl-count').textContent = 'เลือก ' + n + ' ดวง';
+}
+
+function submitLabels() {
+  var picked = Array.prototype.map.call(document.querySelectorAll('.lbl-chk:checked'), function(c) { return c.value; });
+  if (picked.length === 0) { setAlert('lbl-alert', '❗ กรุณาเลือกยาอย่างน้อย 1 รายการ', 'danger'); return; }
+  var drugs = allDrugs.filter(function(d) { return picked.indexOf(String(d.barcode)) >= 0; });
+  var mode = document.querySelector('input[name="lbl-mode"]:checked').value;
+  closeModal('labels');
+  printLabels(drugs, mode);
+}
+
+function qrSvg(text) {
+  var qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  return qr.createSvgTag({ cellSize: 2, margin: 0, scalable: true });
+}
+
+function barcodeSvg(code) {
+  var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  try {
+    JsBarcode(svg, String(code), { format: 'CODE128', displayValue: false, margin: 0, height: 40, width: 2 });
+  } catch (e) { return ''; }
+  svg.setAttribute('preserveAspectRatio', 'none');
+  return svg.outerHTML;
+}
+
+function labelHtml(d) {
+  var details = [d.dosage_form, d.unit].filter(Boolean).join(' · ');
+  if (hasRoomUnit(d)) details += ' · 1 ' + d.unit + ' = ' + fmtNum(d.pack_size) + ' ' + d.room_unit;
+  return '<div class="lbl">' +
+    '<div class="lbl-top"><img src="' + LABEL_LOGO + '" class="lbl-logo"><span class="lbl-hosp">CH9 Airport Hospital</span>' +
+      '<span class="lbl-loc">' + escHtml(d.location || '') + '</span></div>' +
+    '<div class="lbl-body">' +
+      '<div class="lbl-qr">' + qrSvg(appUrl() + '?bc=' + encodeURIComponent(d.barcode)) + '</div>' +
+      '<div class="lbl-info">' +
+        '<div class="lbl-code">' + escHtml(d.drug_code) + '</div>' +
+        '<div class="lbl-name">' + escHtml(d.drug_name) + '</div>' +
+        '<div class="lbl-det">' + escHtml(details) + '</div>' +
+        '<div class="lbl-bc">' + barcodeSvg(d.barcode) + '</div>' +
+        '<div class="lbl-num">' + escHtml(d.barcode) + '</div>' +
+      '</div>' +
+    '</div></div>';
+}
+
+function printLabels(drugs, mode) {
+  drugs = (drugs || []).filter(Boolean);
+  if (drugs.length === 0) return;
+  if (typeof qrcode === 'undefined' || typeof JsBarcode === 'undefined') {
+    showToast('❌ โหลดตัวสร้าง QR/Barcode ไม่สำเร็จ — ตรวจสอบอินเทอร์เน็ต', 'danger', 4000);
+    return;
+  }
+  var a4 = mode === 'a4';
+  var css =
+    '*{box-sizing:border-box;margin:0;padding:0}' +
+    'body{font-family:"Sarabun","Segoe UI",Tahoma,sans-serif;color:#000;background:#eee}' +
+    '.bar{padding:10px;background:#fff;border-bottom:1px solid #ccc;display:flex;gap:10px;align-items:center;font-size:13px}' +
+    '.bar button{background:#1a73e8;color:#fff;border:none;padding:9px 18px;border-radius:8px;font-size:14px;cursor:pointer}' +
+    '.sheet{padding:10px;display:flex;flex-wrap:wrap;gap:' + (a4 ? '0' : '6mm') + '}' +
+    '.lbl{width:50mm;height:25mm;background:#fff;overflow:hidden;padding:1mm 1.3mm;display:flex;flex-direction:column;' + (a4 ? 'border:0.2mm dashed #999;' : 'box-shadow:0 1px 4px rgba(0,0,0,.25);') + '}' +
+    '.lbl-top{display:flex;align-items:center;gap:0.8mm;height:3.4mm;border-bottom:0.2mm solid #000;padding-bottom:0.3mm}' +
+    '.lbl-logo{height:3mm;width:3mm;object-fit:contain}' +
+    '.lbl-hosp{font-size:5.2pt;font-weight:700;flex:1;white-space:nowrap}' +
+    '.lbl-loc{font-size:6pt;font-weight:800;background:#000;color:#fff;padding:0 1mm;border-radius:0.6mm;white-space:nowrap}' +
+    '.lbl-body{flex:1;display:flex;gap:1.2mm;padding-top:0.8mm;min-height:0}' +
+    '.lbl-qr{width:15.5mm;height:15.5mm;flex-shrink:0;align-self:center}' +
+    '.lbl-qr svg{width:100%;height:100%;display:block}' +
+    '.lbl-info{flex:1;min-width:0;display:flex;flex-direction:column}' +
+    '.lbl-code{font-size:7pt;font-weight:800;line-height:1.1}' +
+    '.lbl-name{font-size:6.4pt;font-weight:700;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}' +
+    '.lbl-det{font-size:4.8pt;line-height:1.15;color:#222;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:0.2mm}' +
+    '.lbl-bc{margin-top:auto;height:4.3mm}' +
+    '.lbl-bc svg{width:100%;height:100%;display:block}' +
+    '.lbl-num{font-size:5pt;letter-spacing:0.3pt;text-align:center;line-height:1.1;font-family:monospace}' +
+    (a4
+      ? '@page{size:A4;margin:8mm}@media print{body{background:#fff}.bar{display:none}.sheet{padding:0}}'
+      : '@page{size:50mm 25mm;margin:0}@media print{body{background:#fff}.bar{display:none}.sheet{padding:0;display:block}.lbl{box-shadow:none;page-break-after:always;break-after:page}}');
+
+  var html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>ป้าย Shelf (' + drugs.length + ' ดวง)</title>' +
+    '<style>' + css + '</style></head><body>' +
+    '<div class="bar"><button onclick="window.print()">🖨️ พิมพ์</button>' +
+    '<span>' + drugs.length + ' ดวง · ขนาด 50×25 mm · ' + (a4 ? 'กระดาษ A4 (ตั้งค่า Scale 100%)' : 'เครื่องพิมพ์สติ๊กเกอร์ — ตั้งขนาดกระดาษ 50×25 mm, Margin: None') + '</span></div>' +
+    '<div class="sheet">' + drugs.map(labelHtml).join('') + '</div>' +
+    '</body></html>';
+
+  var w = window.open('', '_blank');
+  if (!w) { showToast('❌ เบราว์เซอร์บล็อกหน้าต่างใหม่ — กรุณาอนุญาต Pop-up', 'danger', 4000); return; }
+  w.document.write(html);
+  w.document.close();
 }
 
 // ============================================================

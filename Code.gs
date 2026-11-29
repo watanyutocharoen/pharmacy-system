@@ -7,6 +7,7 @@
 // G=MIN_STOCK  H=MAX_STOCK  I=CURRENT_STOCK  J=LAST_UPDATED
 // K=ROOM_UNIT  (หน่วยห้องยา เช่น เม็ด/แผง — เว้นว่างได้)
 // L=PACK_SIZE  (1 หน่วยคลัง = กี่หน่วยห้องยา — ว่าง/0 = 1)
+// M=IMAGE_ID   (File ID รูปยาใน Google Drive โฟลเดอร์ "คลังยา-Images")
 //
 // ** ยอด MIN / MAX / CURRENT_STOCK เก็บเป็น "หน่วยคลัง" (UNIT) เสมอ **
 //    เวลารับ/โอนเป็นหน่วยห้องยา ระบบจะหารด้วย PACK_SIZE ให้อัตโนมัติ
@@ -15,7 +16,7 @@
 // A=DATETIME B=BARCODE C=DRUG_NAME D=TYPE E=QTY(หน่วยคลัง)
 // F=BEFORE G=AFTER H=NOTE I=USER J=INPUT_QTY K=INPUT_UNIT
 //
-// อัปเกรดจากเวอร์ชันเก่า: รัน setupUnitColumns() 1 ครั้งใน Apps Script Editor
+// อัปเกรดจากเวอร์ชันเก่า: รัน setupUnitColumns() และ setupImages() 1 ครั้งใน Apps Script Editor
 //
 // Sheet เพิ่มใหม่:
 // DOSAGE_FORMS : col A = DOSAGE_FORM (หัว), แถว 2 เป็นต้นไป = ข้อมูล
@@ -55,6 +56,8 @@ function doPost(e) {
       case "addDrug":        result = addDrug(data); break;
       case "updateMinMax":   result = updateMinMax(data); break;
       case "updateDrug":     result = updateDrug(data); break;
+      case "uploadImage":    result = uploadImage(data); break;
+      case "removeImage":    result = removeImage(data); break;
       default: result = { status: "error", message: "Unknown action: " + action };
     }
   } catch (err) {
@@ -109,7 +112,8 @@ function rowToDrug(r) {
     current_stock: Number(r[8]),
     last_updated:  r[9],
     room_unit:     String(r[10] || "").trim(),
-    pack_size:     pack
+    pack_size:     pack,
+    image_id:      String(r[12] || "").trim()
   };
   d.stock_status = getStockStatus(d.current_stock, d.min_stock, d.max_stock);
   return d;
@@ -368,6 +372,62 @@ function setupSheetValidation() {
     txnSheet.getRange(2, 9, 2000).setDataValidation(userRule); // col I
   }
   Logger.log("ตั้งค่า Dropdown ใน Sheet สำเร็จ!");
+}
+
+// ============================================================
+// รูปยา — เก็บไฟล์ใน Google Drive โฟลเดอร์ "คลังยา-Images" (แชร์แบบดูได้ทุกคนที่มีลิงก์)
+// ============================================================
+function getImageFolder() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty("IMAGE_FOLDER_ID");
+  if (id) {
+    try { return DriveApp.getFolderById(id); } catch (e) {}
+  }
+  var folder = DriveApp.createFolder("คลังยา-Images");
+  folder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  props.setProperty("IMAGE_FOLDER_ID", folder.getId());
+  return folder;
+}
+
+function uploadImage(data) {
+  var barcode = String(data.barcode || "").trim();
+  if (!barcode || !data.image) return { status: "error", message: "ข้อมูลไม่ครบ (barcode/image)" };
+  var sr = searchDrug(barcode);
+  if (sr.status !== "ok") return sr;
+
+  var b64  = String(data.image).replace(/^data:[^,]+,/, "");
+  var mime = data.mime || "image/jpeg";
+  var blob = Utilities.newBlob(Utilities.base64Decode(b64), mime, barcode + "_" + Date.now() + ".jpg");
+  var file = getImageFolder().createFile(blob);
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+
+  // ย้ายรูปเก่าลงถังขยะ
+  if (sr.drug.image_id) {
+    try { DriveApp.getFileById(sr.drug.image_id).setTrashed(true); } catch (e) {}
+  }
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("DRUGS");
+  sheet.getRange(sr.drug.row_index, 13).setValue(file.getId());          // col M
+  sheet.getRange(sr.drug.row_index, 10).setValue(formatDate(new Date())); // col J
+  return { status: "ok", message: "บันทึกรูปสำเร็จ", image_id: file.getId() };
+}
+
+function removeImage(data) {
+  var sr = searchDrug(data.barcode);
+  if (sr.status !== "ok") return sr;
+  if (sr.drug.image_id) {
+    try { DriveApp.getFileById(sr.drug.image_id).setTrashed(true); } catch (e) {}
+  }
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("DRUGS");
+  sheet.getRange(sr.drug.row_index, 13).setValue("");
+  return { status: "ok", message: "ลบรูปสำเร็จ" };
+}
+
+// รันครั้งเดียวจาก Apps Script Editor: ใส่หัวคอลัมน์ M และสร้างโฟลเดอร์รูป (จะขออนุญาตใช้ Drive)
+function setupImages() {
+  var drugs = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("DRUGS");
+  drugs.getRange(1, 13).setValue("IMAGE_ID");
+  var folder = getImageFolder();
+  Logger.log("พร้อมใช้รูปยา — โฟลเดอร์: " + folder.getUrl());
 }
 
 // ============================================================
