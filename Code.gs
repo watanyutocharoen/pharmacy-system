@@ -21,14 +21,21 @@
 // Sheet เพิ่มใหม่:
 // DOSAGE_FORMS : col A = DOSAGE_FORM (หัว), แถว 2 เป็นต้นไป = ข้อมูล
 // UNITS        : col A = UNIT (หัว), แถว 2 เป็นต้นไป = ข้อมูล
-// USERS        : col A = USER_NAME (หัว), แถว 2 เป็นต้นไป = ข้อมูล
+// USERS        : A=USER_NAME B=EMP_ID C=ROLE(ADMIN/USER) D=ACTIVE E=MUST_CHANGE
+//                F=PASSWORD_HASH G=SALT H=LAST_LOGIN
+//                (PASSWORD_HASH ว่าง = ใช้รหัสเริ่มต้น 12345678 และต้องเปลี่ยนหลังเข้าระบบ)
+//                ติดตั้งครั้งแรก: รัน setupAccounts() 1 ครั้ง
 // ============================================================
 
 function doGet(e) {
   var action = e.parameter.action;
   var result;
   try {
+    var sess = requireSession(e.parameter.token, action);
+    if (sess.error) return jsonOut(sess.error);
     switch (action) {
+      case "me":                result = { status: "ok", user: publicUser(sess) }; break;
+      case "listUsers":         result = sess.role === "ADMIN" ? listUsers() : denied(); break;
       case "search":            result = searchDrug(e.parameter.barcode); break;
       case "getAll":            result = getAllDrugs(); break;
       case "getLists":          result = getLists(); break;
@@ -39,8 +46,12 @@ function doGet(e) {
   } catch (err) {
     result = { status: "error", message: err.toString() };
   }
+  return jsonOut(result);
+}
+
+function jsonOut(obj) {
   return ContentService
-    .createTextOutput(JSON.stringify(result))
+    .createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
 }
 
@@ -49,7 +60,15 @@ function doPost(e) {
   var action = data.action;
   var result;
   try {
+    if (action === "login") return jsonOut(login(data));
+    var sess = requireSession(data.token, action);
+    if (sess.error) return jsonOut(sess.error);
+    data.user = sess.name;   // ผู้ดำเนินการ = ผู้ที่ล็อกอินอยู่เสมอ
     switch (action) {
+      case "logout":         result = logout(data.token); break;
+      case "changePassword": result = changePassword(data, sess); break;
+      case "saveUser":       result = sess.role === "ADMIN" ? saveUser(data) : denied(); break;
+      case "resetPassword":  result = sess.role === "ADMIN" ? resetPassword(data) : denied(); break;
       case "receive":        result = receiveStock(data); break;
       case "transfer":       result = transferStock(data); break;
       case "updateLocation": result = updateLocation(data); break;
@@ -63,9 +82,177 @@ function doPost(e) {
   } catch (err) {
     result = { status: "error", message: err.toString() };
   }
-  return ContentService
-    .createTextOutput(JSON.stringify(result))
-    .setMimeType(ContentService.MimeType.JSON);
+  return jsonOut(result);
+}
+
+// ============================================================
+// ระบบเข้าใช้งาน (รหัสพนักงาน + รหัสผ่าน)
+// ============================================================
+var DEFAULT_PASSWORD = "12345678";
+var SESSION_SECONDS  = 6 * 60 * 60;   // ไม่ได้ใช้งานเกิน 6 ชม. ต้องเข้าระบบใหม่
+var MAX_FAILS        = 5;             // ใส่ผิดเกิน 5 ครั้ง ล็อก 5 นาที
+
+function denied() { return { status: "error", message: "สิทธิ์ไม่เพียงพอ (เฉพาะผู้ดูแลระบบ)" }; }
+
+function hashPassword(pw, salt) {
+  var h = salt + "|" + pw;
+  for (var i = 0; i < 500; i++) {
+    h = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, h + "|" + salt, Utilities.Charset.UTF_8));
+  }
+  return h;
+}
+
+function usersSheet() { return SpreadsheetApp.getActiveSpreadsheet().getSheetByName("USERS"); }
+
+function readAccounts() {
+  var vals = usersSheet().getDataRange().getValues();
+  var out = [];
+  for (var i = 1; i < vals.length; i++) {
+    var r = vals[i];
+    if (String(r[0]).trim() === "" && String(r[1]).trim() === "") continue;
+    out.push({
+      row:         i + 1,
+      name:        String(r[0]).trim(),
+      emp_id:      String(r[1]).trim(),
+      role:        String(r[2] || "USER").trim().toUpperCase() === "ADMIN" ? "ADMIN" : "USER",
+      active:      !(r[3] === false || String(r[3]).toUpperCase() === "FALSE"),
+      must_change: r[4] === true || String(r[4]).toUpperCase() === "TRUE" || String(r[5]).trim() === "",
+      hash:        String(r[5] || "").trim(),
+      salt:        String(r[6] || "").trim(),
+      last_login:  r[7] ? formatDate(r[7]) : ""
+    });
+  }
+  return out;
+}
+
+function findAccount(empId) {
+  empId = String(empId || "").trim().toLowerCase();
+  if (!empId) return null;
+  var list = readAccounts();
+  for (var i = 0; i < list.length; i++) if (list[i].emp_id.toLowerCase() === empId) return list[i];
+  return null;
+}
+
+function checkPassword(acc, pw) {
+  if (!acc.hash) return pw === DEFAULT_PASSWORD;
+  return hashPassword(pw, acc.salt) === acc.hash;
+}
+
+function publicUser(s) { return { name: s.name, emp_id: s.emp_id, role: s.role, must_change: !!s.must_change }; }
+
+function login(data) {
+  var empId = String(data.emp_id || "").trim();
+  var pw    = String(data.password || "");
+  if (!empId || !pw) return { status: "error", message: "กรุณากรอกรหัสพนักงานและรหัสผ่าน" };
+
+  var cache   = CacheService.getScriptCache();
+  var failKey = "fail_" + empId.toLowerCase();
+  var fails   = Number(cache.get(failKey) || 0);
+  if (fails >= MAX_FAILS) return { status: "error", message: "ใส่รหัสผิดหลายครั้ง กรุณารอ 5 นาทีแล้วลองใหม่" };
+
+  var acc = findAccount(empId);
+  if (!acc || !acc.active || !checkPassword(acc, pw)) {
+    cache.put(failKey, String(fails + 1), 300);
+    return { status: "error", message: "รหัสพนักงานหรือรหัสผ่านไม่ถูกต้อง" };
+  }
+  cache.remove(failKey);
+
+  var token = Utilities.getUuid() + Utilities.getUuid().replace(/-/g, "");
+  var sess  = { name: acc.name, emp_id: acc.emp_id, role: acc.role, must_change: acc.must_change };
+  cache.put("sess_" + token, JSON.stringify(sess), SESSION_SECONDS);
+  usersSheet().getRange(acc.row, 8).setValue(formatDate(new Date()));
+  return { status: "ok", token: token, user: publicUser(sess) };
+}
+
+// ตรวจ token ทุกคำขอ (ต่ออายุอัตโนมัติเมื่อมีการใช้งาน)
+function requireSession(token, action) {
+  if (!token) return { error: { status: "auth", message: "กรุณาเข้าสู่ระบบ" } };
+  var cache = CacheService.getScriptCache();
+  var raw   = cache.get("sess_" + token);
+  if (!raw) return { error: { status: "auth", message: "หมดเวลาการใช้งาน กรุณาเข้าสู่ระบบใหม่" } };
+  cache.put("sess_" + token, raw, SESSION_SECONDS);
+  var sess = JSON.parse(raw);
+  if (sess.must_change && ["me", "changePassword", "logout"].indexOf(action) < 0) {
+    return { error: { status: "must_change", message: "กรุณาเปลี่ยนรหัสผ่านก่อนใช้งาน" } };
+  }
+  sess.token = token;
+  return sess;
+}
+
+function logout(token) {
+  CacheService.getScriptCache().remove("sess_" + token);
+  return { status: "ok" };
+}
+
+function changePassword(data, sess) {
+  var oldPw = String(data.old_password || "");
+  var newPw = String(data.new_password || "");
+  if (newPw.length < 8)          return { status: "error", message: "รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร" };
+  if (newPw === DEFAULT_PASSWORD) return { status: "error", message: "ห้ามใช้รหัสผ่านเริ่มต้น กรุณาตั้งรหัสใหม่" };
+  if (newPw === oldPw)            return { status: "error", message: "รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสเดิม" };
+
+  var acc = findAccount(sess.emp_id);
+  if (!acc || !checkPassword(acc, oldPw)) return { status: "error", message: "รหัสผ่านเดิมไม่ถูกต้อง" };
+
+  var salt = Utilities.getUuid();
+  usersSheet().getRange(acc.row, 5, 1, 3).setValues([[false, hashPassword(newPw, salt), salt]]); // E,F,G
+  sess.must_change = false;
+  var token = sess.token; delete sess.token;
+  CacheService.getScriptCache().put("sess_" + token, JSON.stringify(sess), SESSION_SECONDS);
+  return { status: "ok", message: "เปลี่ยนรหัสผ่านสำเร็จ", user: publicUser(sess) };
+}
+
+// ---------- ผู้ดูแลระบบ ----------
+function listUsers() {
+  return { status: "ok", users: readAccounts().map(function(a) {
+    return { name: a.name, emp_id: a.emp_id, role: a.role, active: a.active, must_change: a.must_change, last_login: a.last_login };
+  }) };
+}
+
+function saveUser(data) {
+  var name  = String(data.name || "").trim();
+  var empId = String(data.emp_id || "").trim();
+  var orig  = String(data.orig_emp_id || "").trim();
+  var role  = String(data.role || "USER").toUpperCase() === "ADMIN" ? "ADMIN" : "USER";
+  var active = data.active !== false;
+  if (!name || !empId) return { status: "error", message: "กรุณากรอกชื่อและรหัสพนักงาน" };
+
+  var list = readAccounts();
+  var dup = list.filter(function(a) { return a.emp_id.toLowerCase() === empId.toLowerCase() && a.emp_id.toLowerCase() !== orig.toLowerCase(); });
+  if (dup.length) return { status: "error", message: "รหัสพนักงานนี้มีอยู่แล้ว (" + dup[0].name + ")" };
+
+  var sh = usersSheet();
+  var target = null;
+  if (orig) target = list.filter(function(a) { return a.emp_id.toLowerCase() === orig.toLowerCase(); })[0];
+  if (!target && data.orig_name) target = list.filter(function(a) { return !a.emp_id && a.name === String(data.orig_name).trim(); })[0];
+  if (target) {
+    sh.getRange(target.row, 1, 1, 4).setValues([[name, empId, role, active]]);
+  } else {
+    sh.appendRow([name, empId, role, active, true, "", "", ""]);
+  }
+  return { status: "ok", message: "บันทึกผู้ใช้สำเร็จ" };
+}
+
+function resetPassword(data) {
+  var acc = findAccount(data.emp_id);
+  if (!acc) return { status: "error", message: "ไม่พบผู้ใช้" };
+  usersSheet().getRange(acc.row, 5, 1, 3).setValues([[true, "", ""]]);
+  return { status: "ok", message: "รีเซ็ตรหัสผ่านเป็น " + DEFAULT_PASSWORD + " แล้ว (ต้องเปลี่ยนเมื่อเข้าระบบ)" };
+}
+
+// รันครั้งเดียวจาก Apps Script Editor: เพิ่มคอลัมน์บัญชีผู้ใช้ในชีต USERS
+function setupAccounts() {
+  var sh = usersSheet();
+  sh.getRange(1, 1, 1, 8).setValues([["USER_NAME", "EMP_ID", "ROLE", "ACTIVE", "MUST_CHANGE", "PASSWORD_HASH", "SALT", "LAST_LOGIN"]]);
+  var last = sh.getLastRow();
+  if (last >= 2) {
+    var rng = sh.getRange(2, 3, last - 1, 3);
+    var v = rng.getValues().map(function(r) {
+      return [r[0] || "USER", r[1] === "" ? true : r[1], r[2] === "" ? true : r[2]];
+    });
+    rng.setValues(v);
+  }
+  Logger.log("ตั้งค่าบัญชีผู้ใช้สำเร็จ — กรอก EMP_ID ในคอลัมน์ B และตั้ง ROLE = ADMIN ให้ผู้ดูแลระบบ");
 }
 
 // ============================================================

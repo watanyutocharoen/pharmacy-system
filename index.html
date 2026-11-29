@@ -24,6 +24,19 @@ body{font-family:'Segoe UI','Sarabun',sans-serif;background:var(--light-bg);colo
 .header{background:var(--primary);color:#fff;padding:14px 16px 10px;position:sticky;top:0;z-index:100;box-shadow:0 2px 8px rgba(0,0,0,.2)}
 .header h1{font-size:17px;font-weight:700}
 .hdr-row{display:flex;align-items:center;gap:11px}
+#login-screen{position:fixed;inset:0;z-index:500;background:linear-gradient(160deg,#1a73e8,#0d47a1);display:none;align-items:center;justify-content:center;padding:20px}
+.login-card{background:#fff;border-radius:18px;padding:26px 22px;width:100%;max-width:360px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+.login-card img{width:96px;height:96px;display:block;margin:0 auto 8px}
+.login-card h2{text-align:center;font-size:17px;margin-bottom:2px}
+.login-card .sub{text-align:center;font-size:12px;color:var(--gray);margin-bottom:18px}
+.login-card .credit{text-align:center;font-size:10px;color:#9aa0a6;margin-top:16px}
+.hdr-user{margin-left:auto;background:rgba(255,255,255,.18);border:none;color:#fff;border-radius:18px;padding:6px 10px;font-size:11px;font-weight:600;cursor:pointer;max-width:42%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:inherit}
+.user-row{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--border);font-size:13px}
+.user-row .u-info{flex:1;min-width:0}
+.user-row .u-sub{font-size:11px;color:var(--gray)}
+.u-badge{font-size:10px;font-weight:700;padding:2px 6px;border-radius:6px;background:#e8f0fe;color:var(--primary);margin-left:4px}
+.u-badge.off{background:#fce8e6;color:var(--danger)}
+.u-badge.warn{background:#fef7e0;color:#b06000}
 .hdr-logo{width:46px;height:46px;background:#fff;border-radius:10px;padding:3px;flex-shrink:0;object-fit:contain}
 .header p{font-size:11px;opacity:.85;margin-top:2px}
 
@@ -126,6 +139,7 @@ input:focus,textarea:focus{outline:none;border-color:var(--primary)}
 .alert-danger{background:#fce8e6;color:#c5221f}
 .alert-success{background:#e6f4ea;color:#1e7e34}
 .alert-info{background:#e8f0fe;color:#1557b0}
+.alert-warning{background:#fef7e0;color:#b06000}
 
 /* ============================================================ TOAST ============================================================ */
 #toast-wrap{position:fixed;top:68px;left:50%;transform:translateX(-50%);z-index:999;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;width:88%;max-width:420px}
@@ -241,6 +255,29 @@ input:focus,textarea:focus{outline:none;border-color:var(--primary)}
       <p style="font-size:12px;opacity:.95;font-weight:600;margin-top:1px">Inventory Location System</p>
       <p id="hdr-sub">กำลังโหลดข้อมูล...</p>
     </div>
+    <button class="hdr-user" id="hdr-user" style="display:none" onclick="openAccountMenu()">👤 -</button>
+  </div>
+</div>
+
+<!-- ===== LOGIN ===== -->
+<div id="login-screen">
+  <div class="login-card">
+    <img src="logo.png" alt="CH9 Airport Hospital">
+    <h2>ระบบคลังยา</h2>
+    <p class="sub">แผนกเภสัชกรรม โรงพยาบาลจุฬารัตน์ 9 แอร์พอร์ต</p>
+    <div class="form-group">
+      <label>รหัสพนักงาน</label>
+      <input type="text" id="login-emp" autocomplete="username" autocapitalize="off" placeholder="รหัสพนักงาน"
+             onkeypress="if(event.key==='Enter')document.getElementById('login-pw').focus()">
+    </div>
+    <div class="form-group">
+      <label>รหัสผ่าน</label>
+      <input type="password" id="login-pw" autocomplete="current-password" placeholder="รหัสผ่าน"
+             onkeypress="if(event.key==='Enter')submitLogin()">
+    </div>
+    <div id="login-alert"></div>
+    <button class="btn btn-primary" id="login-btn" onclick="submitLogin()">เข้าสู่ระบบ</button>
+    <p class="credit">ผู้ใช้ใหม่: รหัสผ่านเริ่มต้น 12345678 (ต้องเปลี่ยนเมื่อเข้าระบบครั้งแรก)</p>
   </div>
 </div>
 
@@ -554,8 +591,8 @@ input:focus,textarea:focus{outline:none;border-color:var(--primary)}
       <div class="qty-preview" id="mr-preview"></div>
     </div>
     <div class="form-group">
-      <label>ผู้ดำเนินการ <span class="req">*</span></label>
-      <div id="ss-recv-user"></div>
+      <label>ผู้ดำเนินการ</label>
+      <input type="text" class="cur-user" readonly style="background:var(--light-bg)">
     </div>
     <div class="form-group">
       <label>หมายเหตุ</label>
@@ -592,8 +629,8 @@ input:focus,textarea:focus{outline:none;border-color:var(--primary)}
       <div class="qty-preview" id="mt-preview"></div>
     </div>
     <div class="form-group">
-      <label>ผู้ดำเนินการ <span class="req">*</span></label>
-      <div id="ss-trsf-user"></div>
+      <label>ผู้ดำเนินการ</label>
+      <input type="text" class="cur-user" readonly style="background:var(--light-bg)">
     </div>
     <div class="form-group">
       <label>หมายเหตุ</label>
@@ -650,6 +687,84 @@ input:focus,textarea:focus{outline:none;border-color:var(--primary)}
     <div class="btn-row">
       <button class="btn btn-gray" onclick="closeModal('minmax')">ยกเลิก</button>
       <button class="btn btn-primary" onclick="submitMinMax()">✓ บันทึก</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================================================
+     MODAL: บัญชีผู้ใช้
+     =================================================== -->
+<div class="modal-overlay" id="modal-account">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2 id="acc-name">👤 -</h2>
+    <p id="acc-sub" style="font-size:12px;color:var(--gray);margin:-6px 0 14px"></p>
+    <button class="btn btn-outline" style="margin-bottom:8px" onclick="closeModal('account');openChangePw(false)">🔑 เปลี่ยนรหัสผ่าน</button>
+    <button class="btn btn-outline" id="acc-admin-btn" style="margin-bottom:8px;display:none" onclick="closeModal('account');openUsersAdmin()">👥 จัดการผู้ใช้</button>
+    <button class="btn btn-danger" onclick="doLogout()">🚪 ออกจากระบบ</button>
+  </div>
+</div>
+
+<!-- MODAL: เปลี่ยนรหัสผ่าน -->
+<div class="modal-overlay" id="modal-changepw">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2>🔑 เปลี่ยนรหัสผ่าน</h2>
+    <div id="cpw-force" class="alert alert-warning" style="display:none;margin-bottom:12px">กรุณาตั้งรหัสผ่านใหม่ก่อนเริ่มใช้งาน</div>
+    <div class="form-group">
+      <label>รหัสผ่านเดิม</label>
+      <input type="password" id="cpw-old" autocomplete="current-password">
+    </div>
+    <div class="form-group">
+      <label>รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)</label>
+      <input type="password" id="cpw-new" autocomplete="new-password">
+    </div>
+    <div class="form-group">
+      <label>ยืนยันรหัสผ่านใหม่</label>
+      <input type="password" id="cpw-new2" autocomplete="new-password" onkeypress="if(event.key==='Enter')submitChangePw()">
+    </div>
+    <div id="cpw-alert"></div>
+    <div class="btn-row">
+      <button class="btn btn-gray" id="cpw-cancel" onclick="closeModal('changepw')">ยกเลิก</button>
+      <button class="btn btn-gray" id="cpw-logout" onclick="doLogout()" style="display:none">ออกจากระบบ</button>
+      <button class="btn btn-primary" onclick="submitChangePw()">✓ บันทึก</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: จัดการผู้ใช้ (Admin) -->
+<div class="modal-overlay" id="modal-users">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2>👥 จัดการผู้ใช้</h2>
+    <button class="btn btn-primary btn-sm" style="margin-bottom:8px" onclick="openUserEdit(null)">➕ เพิ่มผู้ใช้</button>
+    <div id="users-list"><div class="loading"><div class="spinner"></div>กำลังโหลด...</div></div>
+    <button class="btn btn-gray" style="margin-top:12px" onclick="closeModal('users')">ปิด</button>
+  </div>
+</div>
+
+<!-- MODAL: เพิ่ม/แก้ไขผู้ใช้ -->
+<div class="modal-overlay" id="modal-useredit">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2 id="ue-title">➕ เพิ่มผู้ใช้</h2>
+    <div class="form-group"><label>ชื่อ-สกุล (แสดงในประวัติ) <span class="req">*</span></label><input type="text" id="ue-name"></div>
+    <div class="form-group"><label>รหัสพนักงาน <span class="req">*</span></label><input type="text" id="ue-emp" autocapitalize="off"></div>
+    <div class="input-row">
+      <div class="form-group" style="flex:1"><label>สิทธิ์</label>
+        <select id="ue-role" style="width:100%;padding:10px;border:1.5px solid var(--border);border-radius:10px;font-size:14px;font-family:inherit">
+          <option value="USER">ผู้ใช้ทั่วไป</option><option value="ADMIN">ผู้ดูแลระบบ</option>
+        </select></div>
+      <div class="form-group" style="flex:1"><label>สถานะ</label>
+        <select id="ue-active" style="width:100%;padding:10px;border:1.5px solid var(--border);border-radius:10px;font-size:14px;font-family:inherit">
+          <option value="1">ใช้งาน</option><option value="0">ปิดการใช้งาน</option>
+        </select></div>
+    </div>
+    <p style="font-size:11px;color:var(--gray);margin-bottom:10px">ผู้ใช้ใหม่เข้าระบบด้วยรหัสผ่านเริ่มต้น 12345678 แล้วต้องเปลี่ยนรหัสผ่านทันที</p>
+    <div id="ue-alert"></div>
+    <div class="btn-row">
+      <button class="btn btn-gray" onclick="closeModal('useredit')">ยกเลิก</button>
+      <button class="btn btn-primary" onclick="submitUserEdit()">✓ บันทึก</button>
     </div>
   </div>
 </div>
@@ -835,13 +950,11 @@ window.addEventListener('load', function() {
   ssCreate('ss-add-dosage', '-- เลือกลักษณะยา --');
   ssCreate('ss-add-unit',   '-- เลือกหน่วยคลัง --');
   ssCreate('ss-add-room-unit', '-- ไม่มี / เลือก --');
-  ssCreate('ss-recv-user',  '-- เลือกผู้ดำเนินการ --');
-  ssCreate('ss-trsf-user',  '-- เลือกผู้ดำเนินการ --');
 
   // ปิด modal เมื่อคลิกนอก
   document.querySelectorAll('.modal-overlay').forEach(function(el) {
     el.addEventListener('click', function(e) {
-      if (e.target === this) this.classList.remove('show');
+      if (e.target === this && !this.dataset.locked) this.classList.remove('show');
     });
   });
 
@@ -852,14 +965,9 @@ window.addEventListener('load', function() {
     return;
   }
 
-  loadLists();
-
-  // เปิดจาก QR บนป้าย: ?bc=BARCODE → ค้นหายาทันที
-  var bc = new URLSearchParams(location.search).get('bc');
-  if (bc) {
-    document.getElementById('search-bc').value = bc;
-    doSearch();
-  }
+  // เปิดจาก QR บนป้าย: ?bc=BARCODE → ค้นหายาหลังเข้าระบบ
+  pendingBarcode = new URLSearchParams(location.search).get('bc') || '';
+  checkSession();
 });
 
 async function loadLists() {
@@ -881,8 +989,6 @@ async function loadLists() {
     ssSetOptions('ss-add-dosage', df);
     ssSetOptions('ss-add-unit',   units);
     ssSetOptions('ss-add-room-unit', [NO_ROOM_UNIT].concat(units));
-    ssSetOptions('ss-recv-user',  users);
-    ssSetOptions('ss-trsf-user',  users);
 
     if (res.status === 'ok') {
       document.getElementById('hdr-sub').textContent = 'พร้อมใช้งาน';
@@ -1467,7 +1573,7 @@ function openModal(type) {
     document.getElementById('mr-qty').value  = '0';
     buildUnitToggle('mr', 'store');
     document.getElementById('mr-note').value = '';
-    ssReset('ss-recv-user');
+    fillCurUser();
     document.getElementById('recv-alert').innerHTML = '';
   } else if (type === 'transfer') {
     document.getElementById('mt-name').value    = currentDrug.drug_name;
@@ -1476,7 +1582,7 @@ function openModal(type) {
     document.getElementById('mt-qty').value     = '0';
     buildUnitToggle('mt', 'store');
     document.getElementById('mt-note').value    = '';
-    ssReset('ss-trsf-user');
+    fillCurUser();
     document.getElementById('trsf-alert').innerHTML = '';
   } else if (type === 'location') {
     document.getElementById('ml-val').value = currentDrug ? (currentDrug.location || '') : '';
@@ -1498,7 +1604,7 @@ function closeModal(type) {
 
 async function submitReceive() {
   var qty  = parseFloat(document.getElementById('mr-qty').value);
-  var user = ssGetValue('ss-recv-user');
+  var user = SESSION_USER ? SESSION_USER.name : '';
   if (!(qty > 0)) { setAlert('recv-alert', '❗ กรุณากรอกจำนวน', 'danger'); return; }
   if (!user)       { setAlert('recv-alert', '❗ กรุณาเลือกผู้ดำเนินการ', 'danger'); return; }
 
@@ -1520,7 +1626,7 @@ async function submitReceive() {
 
 async function submitTransfer() {
   var qty  = parseFloat(document.getElementById('mt-qty').value);
-  var user = ssGetValue('ss-trsf-user');
+  var user = SESSION_USER ? SESSION_USER.name : '';
   if (!(qty > 0)) { setAlert('trsf-alert', '❗ กรุณากรอกจำนวน', 'danger'); return; }
   if (!user)       { setAlert('trsf-alert', '❗ กรุณาเลือกผู้ดำเนินการ', 'danger'); return; }
   var baseQty = toStoreQty(currentDrug, qty, qtyUnit['mt']);
@@ -1972,12 +2078,14 @@ function clearZero(el) { if (el.value === '0' || el.value === '') el.value = '';
 function restoreZero(el) { if (el.value === '' || isNaN(el.value)) el.value = '0'; }
 
 async function apiGet(params) {
+  params = Object.assign({ token: authToken }, params);
   var qs  = Object.entries(params).map(function(kv) { return kv[0] + '=' + encodeURIComponent(kv[1]); }).join('&');
   var res = await fetch(API_URL + '?' + qs);
-  return res.json();
+  return handleAuthResult(await res.json());
 }
 
 async function apiPost(data) {
+  data = Object.assign({ token: authToken }, data);
   // ใช้ text/plain เพื่อหลีกเลี่ยง CORS preflight ของ Google Apps Script
   var res = await fetch(API_URL, {
     method: 'POST',
@@ -1985,7 +2093,222 @@ async function apiPost(data) {
     body: JSON.stringify(data),
     redirect: 'follow'
   });
-  return res.json();
+  return handleAuthResult(await res.json());
+}
+
+function handleAuthResult(res) {
+  if (res && res.status === 'auth') {
+    setToken('');
+    showLogin(res.message);
+  } else if (res && res.status === 'must_change') {
+    openChangePw(true);
+  }
+  return res;
+}
+
+// ============================================================
+// AUTH (รหัสพนักงาน + รหัสผ่าน)
+// ============================================================
+var authToken = '';
+var SESSION_USER = null;
+var pendingBarcode = '';
+var TOKEN_KEY = 'ch9inv_token';
+
+try { authToken = localStorage.getItem(TOKEN_KEY) || ''; } catch (e) {}
+
+function setToken(t) {
+  authToken = t || '';
+  try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+}
+
+function showLogin(msg) {
+  SESSION_USER = null;
+  document.getElementById('hdr-user').style.display = 'none';
+  document.querySelectorAll('.modal-overlay.show').forEach(function(m) { m.classList.remove('show'); delete m.dataset.locked; });
+  document.getElementById('login-screen').style.display = 'flex';
+  document.getElementById('login-alert').innerHTML = msg ? '<div class="alert alert-warning">' + escHtml(msg) + '</div>' : '';
+  document.getElementById('login-pw').value = '';
+  setTimeout(function() { document.getElementById('login-emp').focus(); }, 50);
+}
+
+async function checkSession() {
+  if (!authToken) { showLogin(); return; }
+  document.getElementById('hdr-sub').textContent = 'กำลังตรวจสอบการเข้าระบบ...';
+  try {
+    var res = await apiGet({ action: 'me' });
+    if (res.status === 'ok') startApp(res.user);
+  } catch (e) {
+    document.getElementById('hdr-sub').textContent = '⚠️ เชื่อมต่อไม่ได้ — ตรวจสอบอินเทอร์เน็ต';
+  }
+}
+
+async function submitLogin() {
+  var emp = document.getElementById('login-emp').value.trim();
+  var pw  = document.getElementById('login-pw').value;
+  if (!emp || !pw) { setAlert('login-alert', '❗ กรุณากรอกรหัสพนักงานและรหัสผ่าน', 'danger'); return; }
+  var btn = document.getElementById('login-btn');
+  btn.disabled = true; btn.textContent = 'กำลังเข้าสู่ระบบ...';
+  try {
+    var res = await apiPost({ action: 'login', emp_id: emp, password: pw, token: '' });
+    if (res.status === 'ok') {
+      setToken(res.token);
+      document.getElementById('login-screen').style.display = 'none';
+      document.getElementById('login-pw').value = '';
+      startApp(res.user, pw);
+    } else {
+      setAlert('login-alert', '❌ ' + escHtml(res.message), 'danger');
+    }
+  } catch (e) {
+    setAlert('login-alert', '❌ เชื่อมต่อไม่ได้: ' + escHtml(e.message), 'danger');
+  }
+  btn.disabled = false; btn.textContent = 'เข้าสู่ระบบ';
+}
+
+function startApp(user, typedPw) {
+  SESSION_USER = user;
+  document.getElementById('login-screen').style.display = 'none';
+  var b = document.getElementById('hdr-user');
+  b.textContent = '👤 ' + user.name;
+  b.style.display = 'block';
+  fillCurUser();
+  if (user.must_change) { openChangePw(true, typedPw); return; }
+  loadLists();
+  if (pendingBarcode) {
+    document.getElementById('search-bc').value = pendingBarcode;
+    pendingBarcode = '';
+    doSearch();
+  }
+}
+
+function fillCurUser() {
+  document.querySelectorAll('.cur-user').forEach(function(el) { el.value = SESSION_USER ? SESSION_USER.name : ''; });
+}
+
+function openAccountMenu() {
+  if (!SESSION_USER) return;
+  document.getElementById('acc-name').textContent = '👤 ' + SESSION_USER.name;
+  document.getElementById('acc-sub').textContent = 'รหัสพนักงาน ' + SESSION_USER.emp_id + ' · ' + (SESSION_USER.role === 'ADMIN' ? 'ผู้ดูแลระบบ' : 'ผู้ใช้ทั่วไป');
+  document.getElementById('acc-admin-btn').style.display = SESSION_USER.role === 'ADMIN' ? 'block' : 'none';
+  document.getElementById('modal-account').classList.add('show');
+}
+
+function openChangePw(force, typedPw) {
+  var m = document.getElementById('modal-changepw');
+  ['cpw-old', 'cpw-new', 'cpw-new2'].forEach(function(id) { document.getElementById(id).value = ''; });
+  if (force && typedPw) document.getElementById('cpw-old').value = typedPw;
+  document.getElementById('cpw-alert').innerHTML = '';
+  document.getElementById('cpw-force').style.display = force ? 'block' : 'none';
+  document.getElementById('cpw-cancel').style.display = force ? 'none' : 'block';
+  document.getElementById('cpw-logout').style.display = force ? 'block' : 'none';
+  if (force) m.dataset.locked = '1'; else delete m.dataset.locked;
+  m.classList.add('show');
+  setTimeout(function() { document.getElementById(force && typedPw ? 'cpw-new' : 'cpw-old').focus(); }, 80);
+}
+
+async function submitChangePw() {
+  var oldPw = document.getElementById('cpw-old').value;
+  var n1 = document.getElementById('cpw-new').value;
+  var n2 = document.getElementById('cpw-new2').value;
+  if (!oldPw || !n1) { setAlert('cpw-alert', '❗ กรุณากรอกให้ครบ', 'danger'); return; }
+  if (n1.length < 8) { setAlert('cpw-alert', '❗ รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร', 'danger'); return; }
+  if (n1 !== n2)     { setAlert('cpw-alert', '❗ ยืนยันรหัสผ่านไม่ตรงกัน', 'danger'); return; }
+  if (n1 === '12345678') { setAlert('cpw-alert', '❗ ห้ามใช้รหัสผ่านเริ่มต้น', 'danger'); return; }
+  showToast('⏳ กำลังบันทึก...', 'dark', 6000);
+  var res = await apiPost({ action: 'changePassword', old_password: oldPw, new_password: n1 });
+  if (res.status === 'ok') {
+    var m = document.getElementById('modal-changepw');
+    delete m.dataset.locked;
+    m.classList.remove('show');
+    var wasForced = SESSION_USER && SESSION_USER.must_change;
+    SESSION_USER = res.user;
+    showToast('✅ เปลี่ยนรหัสผ่านสำเร็จ', 'success', 2500);
+    if (wasForced) startApp(res.user);
+  } else if (res.status !== 'auth') {
+    setAlert('cpw-alert', '❌ ' + escHtml(res.message), 'danger');
+  }
+}
+
+async function doLogout() {
+  try { await apiPost({ action: 'logout' }); } catch (e) {}
+  setToken('');
+  currentDrug = null; allDrugs = [];
+  document.getElementById('search-result').style.display = 'none';
+  showLogin('ออกจากระบบแล้ว');
+}
+
+// ---------- ผู้ดูแลระบบ ----------
+var usersCache = [];
+var editingUser = null;
+
+async function openUsersAdmin() {
+  document.getElementById('modal-users').classList.add('show');
+  document.getElementById('users-list').innerHTML = '<div class="loading"><div class="spinner"></div>กำลังโหลด...</div>';
+  var res = await apiGet({ action: 'listUsers' });
+  if (res.status !== 'ok') { document.getElementById('users-list').innerHTML = '<div class="alert alert-danger">' + escHtml(res.message) + '</div>'; return; }
+  usersCache = res.users;
+  document.getElementById('users-list').innerHTML = usersCache.map(function(u, i) {
+    return '<div class="user-row"><div class="u-info"><b>' + escHtml(u.name) + '</b>' +
+      (u.role === 'ADMIN' ? '<span class="u-badge">Admin</span>' : '') +
+      (!u.active ? '<span class="u-badge off">ปิดใช้งาน</span>' : '') +
+      (!u.emp_id ? '<span class="u-badge warn">ยังไม่มีรหัสพนักงาน</span>' : (u.must_change ? '<span class="u-badge warn">รหัสเริ่มต้น</span>' : '')) +
+      '<div class="u-sub">รหัส ' + escHtml(u.emp_id || '-') + (u.last_login ? ' · เข้าล่าสุด ' + escHtml(u.last_login) : '') + '</div></div>' +
+      '<button class="btn btn-outline btn-sm" style="width:auto" onclick="openUserEdit(' + i + ')">✏️</button>' +
+      (u.emp_id ? '<button class="btn btn-gray btn-sm" style="width:auto" onclick="resetUserPw(' + i + ')">🔄 รหัส</button>' : '') +
+      '</div>';
+  }).join('') || '<div class="empty"><p>ยังไม่มีผู้ใช้</p></div>';
+}
+
+function openUserEdit(i) {
+  editingUser = (i === null || i === undefined) ? null : usersCache[i];
+  document.getElementById('ue-title').textContent = editingUser ? '✏️ แก้ไขผู้ใช้' : '➕ เพิ่มผู้ใช้';
+  document.getElementById('ue-name').value = editingUser ? editingUser.name : '';
+  document.getElementById('ue-emp').value = editingUser ? editingUser.emp_id : '';
+  document.getElementById('ue-role').value = editingUser ? editingUser.role : 'USER';
+  document.getElementById('ue-active').value = (!editingUser || editingUser.active) ? '1' : '0';
+  document.getElementById('ue-alert').innerHTML = '';
+  document.getElementById('modal-useredit').classList.add('show');
+}
+
+async function submitUserEdit() {
+  var data = {
+    action: 'saveUser',
+    name: document.getElementById('ue-name').value.trim(),
+    emp_id: document.getElementById('ue-emp').value.trim(),
+    role: document.getElementById('ue-role').value,
+    active: document.getElementById('ue-active').value === '1',
+    orig_emp_id: editingUser ? editingUser.emp_id : '',
+    orig_name: editingUser ? editingUser.name : ''
+  };
+  if (!data.name || !data.emp_id) { setAlert('ue-alert', '❗ กรุณากรอกชื่อและรหัสพนักงาน', 'danger'); return; }
+  if (editingUser && editingUser.emp_id === SESSION_USER.emp_id && (data.role !== 'ADMIN' || !data.active)) {
+    setAlert('ue-alert', '❗ ไม่สามารถลดสิทธิ์หรือปิดบัญชีของตัวเองได้', 'danger'); return;
+  }
+  var res = await apiPost(data);
+  if (res.status === 'ok') {
+    closeModal('useredit');
+    showToast('✅ ' + res.message, 'success', 2500);
+    openUsersAdmin();
+  } else {
+    setAlert('ue-alert', '❌ ' + escHtml(res.message), 'danger');
+  }
+}
+
+async function resetUserPw(i) {
+  var u = usersCache[i];
+  if (!u || !confirmInline('รีเซ็ตรหัสผ่านของ ' + u.name + ' เป็น 12345678 ?')) return;
+  var res = await apiPost({ action: 'resetPassword', emp_id: u.emp_id });
+  showToast((res.status === 'ok' ? '✅ ' : '❌ ') + res.message, res.status === 'ok' ? 'success' : 'danger', 3500);
+  if (res.status === 'ok') openUsersAdmin();
+}
+
+// ยืนยันแบบกดซ้ำ (ไม่ใช้ confirm() เพื่อไม่ให้หน้าเว็บค้างบนบางเครื่อง)
+var _confirmKey = '', _confirmAt = 0;
+function confirmInline(msg) {
+  var now = Date.now();
+  if (_confirmKey === msg && now - _confirmAt < 4000) { _confirmKey = ''; return true; }
+  _confirmKey = msg; _confirmAt = now;
+  showToast('⚠️ ' + msg + ' — กดอีกครั้งเพื่อยืนยัน', 'warn', 4000);
+  return false;
 }
 </script>
 </body>
