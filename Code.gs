@@ -3,16 +3,16 @@
 // ============================================================
 // โครงสร้าง DRUGS Sheet (12 คอลัมน์):
 // A=BARCODE  B=DRUG_CODE  C=DRUG_NAME  D=DOSAGE_FORM
-// E=UNIT (หน่วยห้องยา = หน่วยย่อย เช่น เม็ด/แผง)  F=LOCATION
+// E=UNIT (หน่วยคลัง เช่น กล่อง/ขวด)  F=LOCATION
 // G=MIN_STOCK  H=MAX_STOCK  I=CURRENT_STOCK  J=LAST_UPDATED
-// K=STORE_UNIT (หน่วยคลัง เช่น กล่อง/ขวด — เว้นว่างได้)
+// K=ROOM_UNIT  (หน่วยห้องยา เช่น เม็ด/แผง — เว้นว่างได้)
 // L=PACK_SIZE  (1 หน่วยคลัง = กี่หน่วยห้องยา — ว่าง/0 = 1)
 //
-// ** ยอด MIN / MAX / CURRENT_STOCK เก็บเป็น "หน่วยห้องยา" เสมอ **
-//    เวลารับ/โอนเป็นหน่วยคลัง ระบบจะคูณ PACK_SIZE ให้อัตโนมัติ
+// ** ยอด MIN / MAX / CURRENT_STOCK เก็บเป็น "หน่วยคลัง" (UNIT) เสมอ **
+//    เวลารับ/โอนเป็นหน่วยห้องยา ระบบจะหารด้วย PACK_SIZE ให้อัตโนมัติ
 //
 // โครงสร้าง TRANSACTIONS Sheet (11 คอลัมน์):
-// A=DATETIME B=BARCODE C=DRUG_NAME D=TYPE E=QTY(หน่วยห้องยา)
+// A=DATETIME B=BARCODE C=DRUG_NAME D=TYPE E=QTY(หน่วยคลัง)
 // F=BEFORE G=AFTER H=NOTE I=USER J=INPUT_QTY K=INPUT_UNIT
 //
 // อัปเกรดจากเวอร์ชันเก่า: รัน setupUnitColumns() 1 ครั้งใน Apps Script Editor
@@ -108,20 +108,22 @@ function rowToDrug(r) {
     max_stock:     Number(r[7]),
     current_stock: Number(r[8]),
     last_updated:  r[9],
-    store_unit:    String(r[10] || "").trim(),
+    room_unit:     String(r[10] || "").trim(),
     pack_size:     pack
   };
   d.stock_status = getStockStatus(d.current_stock, d.min_stock, d.max_stock);
   return d;
 }
 
-// แปลงจำนวนที่กรอกเป็นหน่วยห้องยา
-function toRoomQty(drug, qty, qtyUnit) {
-  if (qtyUnit === "store" && drug.store_unit && drug.pack_size > 1) {
-    return { qty: qty * drug.pack_size, inputUnit: drug.store_unit };
+// แปลงจำนวนที่กรอกเป็นหน่วยคลัง (ปัดทศนิยม 4 ตำแหน่ง)
+function toStoreQty(drug, qty, qtyUnit) {
+  if (qtyUnit === "room" && drug.room_unit && drug.pack_size > 1) {
+    return { qty: round4(qty / drug.pack_size), inputUnit: drug.room_unit };
   }
   return { qty: qty, inputUnit: drug.unit };
 }
+
+function round4(n) { return Math.round(Number(n) * 10000) / 10000; }
 
 function searchDrug(barcode) {
   if (!barcode) return { status: "error", message: "ไม่มีบาร์โค้ด" };
@@ -161,7 +163,7 @@ function getAllDrugs() {
 // ============================================================
 function receiveStock(data) {
   var barcode = String(data.barcode || "").trim();
-  var qty     = parseInt(data.qty);
+  var qty     = parseFloat(data.qty);
   var user    = String(data.user || "").trim();
 
   if (!barcode || !(qty > 0)) return { status: "error", message: "ข้อมูลไม่ครบ (barcode/qty)" };
@@ -171,9 +173,9 @@ function receiveStock(data) {
   if (sr.status !== "ok") return sr;
 
   var drug        = sr.drug;
-  var conv        = toRoomQty(drug, qty, data.qty_unit);
+  var conv        = toStoreQty(drug, qty, data.qty_unit);
   var beforeStock = drug.current_stock;
-  var afterStock  = beforeStock + conv.qty;
+  var afterStock  = round4(beforeStock + conv.qty);
 
   updateDrugStock(drug.row_index, afterStock);
   logTransaction({ barcode, drug_name: drug.drug_name, type: "รับเข้า", qty: conv.qty, before: beforeStock, after: afterStock, note: data.note || "", user, input_qty: qty, input_unit: conv.inputUnit });
@@ -186,7 +188,7 @@ function receiveStock(data) {
 // ============================================================
 function transferStock(data) {
   var barcode = String(data.barcode || "").trim();
-  var qty     = parseInt(data.qty);
+  var qty     = parseFloat(data.qty);
   var user    = String(data.user || "").trim();
 
   if (!barcode || !(qty > 0)) return { status: "error", message: "ข้อมูลไม่ครบ (barcode/qty)" };
@@ -196,12 +198,12 @@ function transferStock(data) {
   if (sr.status !== "ok") return sr;
 
   var drug        = sr.drug;
-  var conv        = toRoomQty(drug, qty, data.qty_unit);
+  var conv        = toStoreQty(drug, qty, data.qty_unit);
   var beforeStock = drug.current_stock;
 
-  if (conv.qty > beforeStock) return { status: "error", message: "จำนวนที่โอน (" + conv.qty + " " + drug.unit + ") มากกว่าคงเหลือ (คงเหลือ: " + beforeStock + " " + drug.unit + ")" };
+  if (conv.qty > beforeStock + 0.00001) return { status: "error", message: "จำนวนที่โอน (" + conv.qty + " " + drug.unit + ") มากกว่าคงเหลือ (คงเหลือ: " + beforeStock + " " + drug.unit + ")" };
 
-  var afterStock = beforeStock - conv.qty;
+  var afterStock = Math.max(0, round4(beforeStock - conv.qty));
   updateDrugStock(drug.row_index, afterStock);
   logTransaction({ barcode, drug_name: drug.drug_name, type: "โอนออก", qty: conv.qty, before: beforeStock, after: afterStock, note: data.note || "", user, input_qty: qty, input_unit: conv.inputUnit });
 
@@ -238,7 +240,7 @@ function addDrug(data) {
   if (!drug_code)   missing.push("รหัสยา");
   if (!drug_name)   missing.push("ชื่อยา");
   if (!dosage_form) missing.push("ลักษณะยา");
-  if (!unit)        missing.push("หน่วยห้องยา");
+  if (!unit)        missing.push("หน่วยคลัง");
   if (!location)    missing.push("ตำแหน่งเก็บ");
   if (missing.length > 0) return { status: "error", message: "กรุณากรอก: " + missing.join(", ") };
 
@@ -248,11 +250,11 @@ function addDrug(data) {
   var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("DRUGS");
   sheet.appendRow([
     barcode, drug_code, drug_name, dosage_form, unit, location,
-    parseInt(data.min_stock)     || 0,
-    parseInt(data.max_stock)     || 0,
-    parseInt(data.current_stock) || 0,
+    parseFloat(data.min_stock)     || 0,
+    parseFloat(data.max_stock)     || 0,
+    parseFloat(data.current_stock) || 0,
     formatDate(new Date()),
-    String(data.store_unit || "").trim(),
+    String(data.room_unit || "").trim(),
     Number(data.pack_size) > 0 ? Number(data.pack_size) : 1
   ]);
   return { status: "ok", message: "เพิ่มยาสำเร็จ" };
@@ -277,11 +279,11 @@ function updateDrug(data) {
   sheet.getRange(row, 4).setValue(String(data.dosage_form || drug.dosage_form).trim()); // D
   sheet.getRange(row, 5).setValue(String(data.unit        || drug.unit).trim());        // E
   sheet.getRange(row, 6).setValue(String(data.location    || drug.location).trim());    // F
-  sheet.getRange(row, 7).setValue(parseInt(data.min_stock));                            // G
-  sheet.getRange(row, 8).setValue(parseInt(data.max_stock));                            // H
+  sheet.getRange(row, 7).setValue(parseFloat(data.min_stock));                            // G
+  sheet.getRange(row, 8).setValue(parseFloat(data.max_stock));                            // H
   // I = current_stock ไม่แก้ (ต้องใช้รับเข้า/โอนออกเท่านั้น)
   sheet.getRange(row, 10).setValue(formatDate(new Date()));                             // J
-  if (data.store_unit !== undefined) sheet.getRange(row, 11).setValue(String(data.store_unit || "").trim()); // K
+  if (data.room_unit  !== undefined) sheet.getRange(row, 11).setValue(String(data.room_unit || "").trim()); // K
   if (data.pack_size  !== undefined) sheet.getRange(row, 12).setValue(Number(data.pack_size) > 0 ? Number(data.pack_size) : 1); // L
 
   return { status: "ok", message: "แก้ไขข้อมูลยาสำเร็จ" };
@@ -295,8 +297,8 @@ function updateMinMax(data) {
   if (sr.status !== "ok") return sr;
 
   var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName("DRUGS");
-  sheet.getRange(sr.drug.row_index, 7).setValue(parseInt(data.min_stock));  // col G
-  sheet.getRange(sr.drug.row_index, 8).setValue(parseInt(data.max_stock));  // col H
+  sheet.getRange(sr.drug.row_index, 7).setValue(parseFloat(data.min_stock));  // col G
+  sheet.getRange(sr.drug.row_index, 8).setValue(parseFloat(data.max_stock));  // col H
   sheet.getRange(sr.drug.row_index, 10).setValue(formatDate(new Date()));    // col J
   return { status: "ok", message: "อัปเดต Min-Max สำเร็จ" };
 }
@@ -357,7 +359,7 @@ function setupSheetValidation() {
       .requireValueInRange(unitSheet.getRange("A2:A200"), true)
       .setAllowInvalid(true).build();
     drugsSheet.getRange(2, 5, rows).setDataValidation(unitRule); // col E
-    drugsSheet.getRange(2, 11, rows).setDataValidation(unitRule); // col K (หน่วยคลัง)
+    drugsSheet.getRange(2, 11, rows).setDataValidation(unitRule); // col K (หน่วยห้องยา)
   }
   if (userSheet) {
     var userRule = SpreadsheetApp.newDataValidation()
@@ -369,15 +371,15 @@ function setupSheetValidation() {
 }
 
 // ============================================================
-// อัปเกรด Sheet เพิ่มคอลัมน์หน่วยคลัง (รันครั้งเดียวจาก Apps Script)
+// อัปเกรด Sheet เพิ่มคอลัมน์หน่วยห้องยา (รันครั้งเดียวจาก Apps Script)
 // วิธีใช้: ใน Apps Script Editor เลือก setupUnitColumns แล้วกด Run
-// - DRUGS: K1=STORE_UNIT, L1=PACK_SIZE (แถวที่ว่างใส่ PACK_SIZE = 1)
+// - DRUGS: K1=ROOM_UNIT, L1=PACK_SIZE (แถวที่ว่างใส่ PACK_SIZE = 1)
 // - TRANSACTIONS: J1=INPUT_QTY, K1=INPUT_UNIT
 // ============================================================
 function setupUnitColumns() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var drugs = ss.getSheetByName("DRUGS");
-  drugs.getRange(1, 11, 1, 2).setValues([["STORE_UNIT", "PACK_SIZE"]]);
+  drugs.getRange(1, 11, 1, 2).setValues([["ROOM_UNIT", "PACK_SIZE"]]);
   var last = drugs.getLastRow();
   if (last >= 2) {
     var rng = drugs.getRange(2, 12, last - 1, 1);
@@ -386,7 +388,7 @@ function setupUnitColumns() {
   }
   var txn = ss.getSheetByName("TRANSACTIONS");
   if (txn) txn.getRange(1, 10, 1, 2).setValues([["INPUT_QTY", "INPUT_UNIT"]]);
-  Logger.log("เพิ่มคอลัมน์หน่วยคลังสำเร็จ!");
+  Logger.log("เพิ่มคอลัมน์หน่วยห้องยาสำเร็จ!");
 }
 
 // ============================================================
