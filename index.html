@@ -169,6 +169,13 @@ input:focus,textarea:focus{outline:none;border-color:var(--primary)}
 .inv-right{text-align:right;flex-shrink:0}
 .inv-qty{font-size:15px;font-weight:800}
 .inv-unit{font-size:10px;color:var(--gray)}
+.inv-conv{font-size:10px;color:var(--primary);font-weight:600}
+.conv-box{background:#e8f0fe;color:#1a56b8;border-radius:10px;padding:8px 12px;font-size:12px;font-weight:600;margin-top:10px;line-height:1.6}
+.unit-toggle{display:flex;gap:6px;margin-bottom:8px}
+.unit-toggle button{flex:1;padding:9px 6px;border:1.5px solid #dadce0;background:#fff;border-radius:10px;font-size:13px;font-weight:600;color:var(--gray);cursor:pointer;font-family:inherit}
+.unit-toggle button.on{border-color:var(--primary);background:#e8f0fe;color:var(--primary)}
+.qty-preview{font-size:12px;color:var(--primary);font-weight:600;margin-top:6px;min-height:16px}
+.txn-in{font-size:10px;color:var(--gray)}
 
 /* ============================================================ MODALS ============================================================ */
 .modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:200;align-items:flex-end}
@@ -316,6 +323,7 @@ input:focus,textarea:focus{outline:none;border-color:var(--primary)}
             <div style="font-size:11px;color:var(--gray);font-weight:600" id="res-updated">-</div>
           </div>
         </div>
+        <div class="conv-box" id="res-conv" style="display:none"></div>
         <div class="stock-bar-wrap">
           <div class="stock-bar-lbl">
             <span id="bar-min">Min</span>
@@ -403,9 +411,23 @@ input:focus,textarea:focus{outline:none;border-color:var(--primary)}
     </div>
 
     <div class="form-group">
-      <label>หน่วยนับ <span class="req">*</span></label>
+      <label>หน่วยห้องยา (หน่วยย่อย) <span class="req">*</span></label>
       <div id="ss-add-unit"></div>
+      <p style="font-size:11px;color:var(--gray);margin-top:4px">หน่วยที่ใช้นับยอดคงเหลือ / Min / Max เช่น เม็ด, แผง, ขวด</p>
     </div>
+
+    <div class="input-row">
+      <div class="form-group" style="flex:1;margin-bottom:12px">
+        <label>หน่วยคลัง</label>
+        <div id="ss-add-store-unit"></div>
+      </div>
+      <div class="form-group" style="flex:1;margin-bottom:12px">
+        <label>1 หน่วยคลัง = ? หน่วยห้องยา</label>
+        <input type="number" id="add-pack" value="1" inputmode="numeric" min="1"
+               onfocus="clearZero(this)" onblur="restorePack(this)" oninput="updatePackHint()">
+      </div>
+    </div>
+    <p id="add-pack-hint" style="font-size:11px;color:var(--primary);font-weight:600;margin:-4px 0 12px"></p>
 
     <div class="form-group">
       <label>ตำแหน่งเก็บ <span class="req">*</span> (ตู้-ชั้น-ช่อง เช่น A1-02-03)</label>
@@ -414,19 +436,19 @@ input:focus,textarea:focus{outline:none;border-color:var(--primary)}
 
     <div class="input-row">
       <div class="form-group" style="flex:1;margin-bottom:12px">
-        <label>Min Stock <span class="req">*</span></label>
+        <label>Min Stock <span class="req">*</span> <span class="add-unit-lbl"></span></label>
         <input type="number" id="add-min" value="0" inputmode="numeric"
                onfocus="clearZero(this)" onblur="restoreZero(this)">
       </div>
       <div class="form-group" style="flex:1;margin-bottom:12px">
-        <label>Max Stock <span class="req">*</span></label>
+        <label>Max Stock <span class="req">*</span> <span class="add-unit-lbl"></span></label>
         <input type="number" id="add-max" value="0" inputmode="numeric"
                onfocus="clearZero(this)" onblur="restoreZero(this)">
       </div>
     </div>
 
     <div class="form-group">
-      <label>จำนวนเริ่มต้น <span class="req">*</span></label>
+      <label>จำนวนเริ่มต้น <span class="req">*</span> <span class="add-unit-lbl"></span></label>
       <input type="number" id="add-stock" value="0" inputmode="numeric"
              onfocus="clearZero(this)" onblur="restoreZero(this)">
     </div>
@@ -481,8 +503,10 @@ input:focus,textarea:focus{outline:none;border-color:var(--primary)}
     </div>
     <div class="form-group">
       <label>จำนวนที่รับ <span class="req">*</span></label>
+      <div class="unit-toggle" id="mr-unit-toggle"></div>
       <input type="number" id="mr-qty" value="0" inputmode="numeric"
-             onfocus="clearZero(this)" onblur="restoreZero(this)" min="1">
+             onfocus="clearZero(this)" onblur="restoreZero(this)" oninput="updateQtyPreview('mr')" min="1">
+      <div class="qty-preview" id="mr-preview"></div>
     </div>
     <div class="form-group">
       <label>ผู้ดำเนินการ <span class="req">*</span></label>
@@ -517,8 +541,10 @@ input:focus,textarea:focus{outline:none;border-color:var(--primary)}
     </div>
     <div class="form-group">
       <label>จำนวนที่โอน <span class="req">*</span></label>
+      <div class="unit-toggle" id="mt-unit-toggle"></div>
       <input type="number" id="mt-qty" value="0" inputmode="numeric"
-             onfocus="clearZero(this)" onblur="restoreZero(this)" min="1">
+             onfocus="clearZero(this)" onblur="restoreZero(this)" oninput="updateQtyPreview('mt')" min="1">
+      <div class="qty-preview" id="mt-preview"></div>
     </div>
     <div class="form-group">
       <label>ผู้ดำเนินการ <span class="req">*</span></label>
@@ -565,12 +591,12 @@ input:focus,textarea:focus{outline:none;border-color:var(--primary)}
     <h2>⚙️ แก้ไข Min-Max</h2>
     <div class="input-row">
       <div class="form-group" style="flex:1">
-        <label>Min Stock</label>
+        <label>Min Stock <span id="mm-unit-1"></span></label>
         <input type="number" id="mm-min" value="0" inputmode="numeric"
                onfocus="clearZero(this)" onblur="restoreZero(this)">
       </div>
       <div class="form-group" style="flex:1">
-        <label>Max Stock</label>
+        <label>Max Stock <span id="mm-unit-2"></span></label>
         <input type="number" id="mm-max" value="0" inputmode="numeric"
                onfocus="clearZero(this)" onblur="restoreZero(this)">
       </div>
@@ -725,9 +751,12 @@ function ssRender(opts) {
 
 function ssPick(val) {
   if (!ssActive) return;
+  if (val === NO_STORE_UNIT) val = '';
   ssSetValue(ssActive, val);
   ssClose();
+  if (document.getElementById('add-pack-hint')) updatePackHint();
 }
+var NO_STORE_UNIT = '(ไม่มีหน่วยคลัง)';
 
 // ============================================================
 // INIT
@@ -735,7 +764,8 @@ function ssPick(val) {
 window.addEventListener('load', function() {
   // สร้าง searchable selects
   ssCreate('ss-add-dosage', '-- เลือกลักษณะยา --');
-  ssCreate('ss-add-unit',   '-- เลือกหน่วยนับ --');
+  ssCreate('ss-add-unit',   '-- เลือกหน่วยห้องยา --');
+  ssCreate('ss-add-store-unit', '-- ไม่มี / เลือก --');
   ssCreate('ss-recv-user',  '-- เลือกผู้ดำเนินการ --');
   ssCreate('ss-trsf-user',  '-- เลือกผู้ดำเนินการ --');
 
@@ -774,6 +804,7 @@ async function loadLists() {
 
     ssSetOptions('ss-add-dosage', df);
     ssSetOptions('ss-add-unit',   units);
+    ssSetOptions('ss-add-store-unit', [NO_STORE_UNIT].concat(units));
     ssSetOptions('ss-recv-user',  users);
     ssSetOptions('ss-trsf-user',  users);
 
@@ -886,6 +917,9 @@ function fillAddForm(drug) {
   document.getElementById('add-stock').value = drug.current_stock;
   ssSetValue('ss-add-dosage', drug.dosage_form || '');
   ssSetValue('ss-add-unit',   drug.unit || '');
+  ssSetValue('ss-add-store-unit', drug.store_unit || '');
+  document.getElementById('add-pack').value = drug.pack_size || 1;
+  updatePackHint();
 }
 
 function updateAddFormTitle(editMode) {
@@ -1019,8 +1053,8 @@ function renderSearchList(drugs) {
           '<div class="inv-sub">' + d.drug_code + (d.dosage_form ? ' · ' + d.dosage_form : '') + '</div>' +
         '</div>' +
         '<div class="inv-right">' +
-          '<div class="inv-qty" style="color:' + col + '">' + d.current_stock + '</div>' +
-          '<div class="inv-unit">' + d.unit + '</div>' +
+          '<div class="inv-qty" style="color:' + col + '">' + fmtNum(d.current_stock) + '</div>' +
+          '<div class="inv-unit">' + d.unit + '</div>' + convLine(d) +
         '</div></div>';
     }).join('') +
     '</div>';
@@ -1043,9 +1077,18 @@ function renderDrugCard(d) {
   document.getElementById('res-dosage').textContent = d.dosage_form || '-';
   document.getElementById('res-loc').textContent   = d.location || 'ไม่ระบุ';
   document.getElementById('res-loc-desc').textContent = parseLoc(d.location);
-  document.getElementById('res-stock').textContent = d.current_stock;
+  document.getElementById('res-stock').textContent = fmtNum(d.current_stock);
   document.getElementById('res-unit').textContent  = d.unit;
-  document.getElementById('res-minmax').textContent = d.min_stock + ' / ' + d.max_stock;
+  document.getElementById('res-minmax').textContent = fmtNum(d.min_stock) + ' / ' + fmtNum(d.max_stock);
+  var conv = document.getElementById('res-conv');
+  if (hasStoreUnit(d)) {
+    conv.innerHTML = '📦 1 ' + d.store_unit + ' = ' + fmtNum(d.pack_size) + ' ' + d.unit + '<br>' +
+      'คงเหลือ ≈ ' + toStoreText(d, d.current_stock) +
+      ' &nbsp;|&nbsp; Min ' + toStoreText(d, d.min_stock) + ' · Max ' + toStoreText(d, d.max_stock);
+    conv.style.display = 'block';
+  } else {
+    conv.style.display = 'none';
+  }
   document.getElementById('res-updated').textContent = d.last_updated || '-';
 
   var badgeMap = {
@@ -1116,7 +1159,8 @@ function renderTxnList(cid, txns) {
         '<div class="txn-time">' + t.datetime + (t.note ? ' · ' + t.note : '') + '</div>' +
       '</div>' +
       '<div class="txn-right">' +
-        '<div class="txn-qty ' + qcls + '">' + qsign + t.qty + '</div>' +
+        '<div class="txn-qty ' + qcls + '">' + qsign + fmtNum(t.qty) + '</div>' +
+        ((t.input_unit && String(t.input_qty) !== String(t.qty)) ? '<div class="txn-in">(' + qsign + fmtNum(t.input_qty) + ' ' + t.input_unit + ')</div>' : '') +
         '<div class="txn-stock">' + t.before_stock + ' → ' + t.after_stock + '</div>' +
       '</div></div>';
   }).join('');
@@ -1165,8 +1209,8 @@ function filterInv() {
         '<div class="inv-sub">' + d.drug_code + ' · ' + (d.dosage_form || '') + ' · ' + d.stock_status + '</div>' +
       '</div>' +
       '<div class="inv-right">' +
-        '<div class="inv-qty" style="color:' + col + '">' + d.current_stock + '</div>' +
-        '<div class="inv-unit">' + d.unit + '</div>' +
+        '<div class="inv-qty" style="color:' + col + '">' + fmtNum(d.current_stock) + '</div>' +
+        '<div class="inv-unit">' + d.unit + '</div>' + convLine(d) +
       '</div></div>';
   }).join('');
 }
@@ -1205,7 +1249,7 @@ function printReport() {
   var no = 1;
 
   Object.keys(groups).sort().forEach(function(gname) {
-    rows += '<tr style="background:#e8f0fe"><td colspan="7" style="padding:8px 10px;font-weight:700;font-size:14px">💊 ' + gname + ' (' + groups[gname].length + ' รายการ)</td></tr>';
+    rows += '<tr style="background:#e8f0fe"><td colspan="8" style="padding:8px 10px;font-weight:700;font-size:14px">💊 ' + gname + ' (' + groups[gname].length + ' รายการ)</td></tr>';
     groups[gname].forEach(function(d) {
       var statusColor = d.current_stock <= 0 ? '#ea4335' : '#fbbc04';
       rows += '<tr>' +
@@ -1213,9 +1257,11 @@ function printReport() {
         '<td>' + d.drug_code + '</td>' +
         '<td style="font-weight:600">' + d.drug_name + '</td>' +
         '<td>' + (d.location || '-') + '</td>' +
-        '<td style="color:' + statusColor + ';font-weight:700">' + d.current_stock + ' ' + d.unit + '</td>' +
-        '<td>' + d.min_stock + '</td>' +
-        '<td>' + d.max_stock + '</td>' +
+        '<td style="color:' + statusColor + ';font-weight:700">' + fmtNum(d.current_stock) + ' ' + d.unit +
+          (hasStoreUnit(d) ? '<br><span style="font-size:11px;color:#5f6368;font-weight:400">≈ ' + toStoreText(d, d.current_stock) + '</span>' : '') + '</td>' +
+        '<td>' + fmtNum(d.min_stock) + '</td>' +
+        '<td>' + fmtNum(d.max_stock) + '</td>' +
+        '<td style="font-weight:700;color:#1a73e8">' + orderText(d) + '</td>' +
         '</tr>';
     });
   });
@@ -1235,9 +1281,9 @@ function printReport() {
     '<button onclick="window.print()" style="background:#1a73e8;color:#fff;border:none;padding:10px 20px;border-radius:8px;font-size:14px;cursor:pointer;margin-bottom:16px">🖨️ พิมพ์รายงาน</button>' +
     '<h2>รายการยาที่ต้องสั่งซื้อ</h2>' +
     '<p class="sub">พิมพ์เมื่อ: ' + now + ' | รวม ' + low.length + ' รายการ</p>' +
-    '<table><thead><tr><th>#</th><th>รหัส</th><th>ชื่อยา</th><th>ตำแหน่ง</th><th>คงเหลือ</th><th>Min</th><th>Max</th></tr></thead>' +
+    '<table><thead><tr><th>#</th><th>รหัส</th><th>ชื่อยา</th><th>ตำแหน่ง</th><th>คงเหลือ</th><th>Min</th><th>Max</th><th>แนะนำสั่ง (เติมถึง Max)</th></tr></thead>' +
     '<tbody>' + rows + '</tbody></table>' +
-    '<p class="footer">รวม ' + low.length + ' รายการ จาก ' + Object.keys(groups).length + ' กลุ่ม</p>' +
+    '<p class="footer">ยอดคงเหลือ / Min / Max เป็นหน่วยห้องยา · ยอดแนะนำสั่งคิดเป็นหน่วยคลัง (ปัดขึ้น)<br>รวม ' + low.length + ' รายการ จาก ' + Object.keys(groups).length + ' กลุ่ม</p>' +
     '</body></html>';
 
   var w = window.open('', '_blank');
@@ -1254,6 +1300,8 @@ async function submitAddDrug() {
   var drugName  = document.getElementById('add-name').value.trim();
   var dosage    = ssGetValue('ss-add-dosage');
   var unit      = ssGetValue('ss-add-unit');
+  var storeUnit = ssGetValue('ss-add-store-unit');
+  var packSize  = parseFloat(document.getElementById('add-pack').value);
   var drugLoc   = document.getElementById('add-loc').value.trim();
   var minStock  = parseInt(document.getElementById('add-min').value);
   var maxStock  = parseInt(document.getElementById('add-max').value);
@@ -1264,7 +1312,7 @@ async function submitAddDrug() {
   if (!drugCode) miss.push('รหัสยา');
   if (!drugName) miss.push('ชื่อยา');
   if (!dosage)   miss.push('ลักษณะยา');
-  if (!unit)     miss.push('หน่วยนับ');
+  if (!unit)     miss.push('หน่วยห้องยา');
   if (!drugLoc)  miss.push('ตำแหน่งเก็บ');
   if (isNaN(minStock))  miss.push('Min Stock');
   if (isNaN(maxStock))  miss.push('Max Stock');
@@ -1277,6 +1325,12 @@ async function submitAddDrug() {
     setAlert('add-alert', '❗ Min ต้องไม่มากกว่า Max', 'danger');
     return;
   }
+  if (!(packSize > 0)) packSize = 1;
+  if (storeUnit && storeUnit !== unit && packSize === 1) {
+    setAlert('add-alert', '❗ กรุณากรอกจำนวน "1 ' + storeUnit + ' = ? ' + unit + '"', 'danger');
+    return;
+  }
+  if (!storeUnit) packSize = 1;
 
   showToast('⏳ กำลังบันทึก...', 'info', 1500);
   document.getElementById('add-alert').innerHTML = '';
@@ -1291,6 +1345,8 @@ async function submitAddDrug() {
       drug_name: drugName,
       dosage_form: dosage,
       unit: unit,
+      store_unit: storeUnit,
+      pack_size: packSize,
       location: drugLoc,
       min_stock: minStock,
       max_stock: maxStock,
@@ -1302,8 +1358,12 @@ async function submitAddDrug() {
       // รีเซ็ตฟอร์ม
       ['add-bc','add-code','add-name','add-loc'].forEach(function(id) { document.getElementById(id).value = ''; });
       ['add-min','add-max','add-stock'].forEach(function(id) { document.getElementById(id).value = '0'; });
+      document.getElementById('add-pack').value = '1';
       ssReset('ss-add-dosage');
       ssReset('ss-add-unit');
+      ssReset('ss-add-store-unit');
+      updatePackHint();
+      allDrugs = [];
       isEditMode = false;
       pendingEditDrug = null;
       updateAddFormTitle(false);
@@ -1324,13 +1384,16 @@ function openModal(type) {
   if (type === 'receive') {
     document.getElementById('mr-name').value = currentDrug.drug_name;
     document.getElementById('mr-qty').value  = '0';
+    buildUnitToggle('mr', 'store');
     document.getElementById('mr-note').value = '';
     ssReset('ss-recv-user');
     document.getElementById('recv-alert').innerHTML = '';
   } else if (type === 'transfer') {
     document.getElementById('mt-name').value    = currentDrug.drug_name;
-    document.getElementById('mt-current').value = currentDrug.current_stock + ' ' + currentDrug.unit;
+    document.getElementById('mt-current').value = fmtNum(currentDrug.current_stock) + ' ' + currentDrug.unit +
+      (hasStoreUnit(currentDrug) ? '  (≈ ' + toStoreText(currentDrug, currentDrug.current_stock) + ')' : '');
     document.getElementById('mt-qty').value     = '0';
+    buildUnitToggle('mt', 'room');
     document.getElementById('mt-note').value    = '';
     ssReset('ss-trsf-user');
     document.getElementById('trsf-alert').innerHTML = '';
@@ -1340,6 +1403,9 @@ function openModal(type) {
   } else if (type === 'minmax') {
     document.getElementById('mm-min').value = currentDrug ? currentDrug.min_stock : 0;
     document.getElementById('mm-max').value = currentDrug ? currentDrug.max_stock : 0;
+    var ul = currentDrug ? '(' + currentDrug.unit + ')' : '';
+    document.getElementById('mm-unit-1').textContent = ul;
+    document.getElementById('mm-unit-2').textContent = ul;
     document.getElementById('mm-alert').innerHTML = '';
   }
   document.getElementById('modal-' + type).classList.add('show');
@@ -1350,14 +1416,14 @@ function closeModal(type) {
 }
 
 async function submitReceive() {
-  var qty  = parseInt(document.getElementById('mr-qty').value);
+  var qty  = parseFloat(document.getElementById('mr-qty').value);
   var user = ssGetValue('ss-recv-user');
   if (!(qty > 0)) { setAlert('recv-alert', '❗ กรุณากรอกจำนวน', 'danger'); return; }
   if (!user)       { setAlert('recv-alert', '❗ กรุณาเลือกผู้ดำเนินการ', 'danger'); return; }
 
   showToast('⏳ กำลังบันทึก...', 'dark', 8000);
   var res = await apiPost({
-    action: 'receive', barcode: currentDrug.barcode, qty,
+    action: 'receive', barcode: currentDrug.barcode, qty, qty_unit: qtyUnit['mr'],
     user, note: document.getElementById('mr-note').value
   });
   if (res.status === 'ok') {
@@ -1365,21 +1431,26 @@ async function submitReceive() {
     currentDrug.stock_status  = calcStockStatus(res.after_stock, currentDrug.min_stock, currentDrug.max_stock);
     renderDrugCard(currentDrug);
     closeModal('receive');
-    showToast('✅ รับยาเข้าสำเร็จ  คงเหลือ: ' + res.after_stock + ' ' + currentDrug.unit, 'success', 3000);
+    showToast('✅ รับยาเข้าสำเร็จ  คงเหลือ: ' + fmtNum(res.after_stock) + ' ' + currentDrug.unit, 'success', 3000);
   } else {
     setAlert('recv-alert', '❌ ' + res.message, 'danger');
   }
 }
 
 async function submitTransfer() {
-  var qty  = parseInt(document.getElementById('mt-qty').value);
+  var qty  = parseFloat(document.getElementById('mt-qty').value);
   var user = ssGetValue('ss-trsf-user');
   if (!(qty > 0)) { setAlert('trsf-alert', '❗ กรุณากรอกจำนวน', 'danger'); return; }
   if (!user)       { setAlert('trsf-alert', '❗ กรุณาเลือกผู้ดำเนินการ', 'danger'); return; }
+  var baseQty = toRoomQty(currentDrug, qty, qtyUnit['mt']);
+  if (baseQty > currentDrug.current_stock) {
+    setAlert('trsf-alert', '❗ จำนวนที่โอน (' + fmtNum(baseQty) + ' ' + currentDrug.unit + ') มากกว่าคงเหลือ (' + fmtNum(currentDrug.current_stock) + ' ' + currentDrug.unit + ')', 'danger');
+    return;
+  }
 
   showToast('⏳ กำลังบันทึก...', 'dark', 8000);
   var res = await apiPost({
-    action: 'transfer', barcode: currentDrug.barcode, qty,
+    action: 'transfer', barcode: currentDrug.barcode, qty, qty_unit: qtyUnit['mt'],
     user, note: document.getElementById('mt-note').value
   });
   if (res.status === 'ok') {
@@ -1387,7 +1458,7 @@ async function submitTransfer() {
     currentDrug.stock_status  = calcStockStatus(res.after_stock, currentDrug.min_stock, currentDrug.max_stock);
     renderDrugCard(currentDrug);
     closeModal('transfer');
-    showToast('✅ โอนยาออกสำเร็จ  คงเหลือ: ' + res.after_stock + ' ' + currentDrug.unit, 'success', 3000);
+    showToast('✅ โอนยาออกสำเร็จ  คงเหลือ: ' + fmtNum(res.after_stock) + ' ' + currentDrug.unit, 'success', 3000);
   } else {
     setAlert('trsf-alert', '❌ ' + res.message, 'danger');
   }
@@ -1436,6 +1507,108 @@ function calcStockStatus(current, min, max) {
   if (current <= min) return 'ต่ำกว่า Min';
   if (current > max)  return 'เกิน Max';
   return 'ปกติ';
+}
+
+// ============================================================
+// UNIT CONVERSION (หน่วยคลัง ↔ หน่วยห้องยา)
+// ยอดในระบบเก็บเป็นหน่วยห้องยาเสมอ, 1 หน่วยคลัง = pack_size หน่วยห้องยา
+// ============================================================
+var qtyUnit = { mr: 'room', mt: 'room' };
+
+function hasStoreUnit(d) {
+  return d && d.store_unit && Number(d.pack_size) > 1 && d.store_unit !== d.unit;
+}
+
+function fmtNum(n) {
+  n = Number(n);
+  if (isNaN(n)) return '-';
+  return n.toLocaleString('th-TH', { maximumFractionDigits: 2 });
+}
+
+// 1205 เม็ด, pack 100 → "12 กล่อง + 5 เม็ด"
+function toStoreText(d, qty) {
+  qty = Number(qty) || 0;
+  if (!hasStoreUnit(d)) return fmtNum(qty) + ' ' + d.unit;
+  var pack = Number(d.pack_size);
+  var neg  = qty < 0; qty = Math.abs(qty);
+  var full = Math.floor(qty / pack);
+  var rem  = Math.round((qty - full * pack) * 100) / 100;
+  var txt;
+  if (full === 0)     txt = fmtNum(rem) + ' ' + d.unit;
+  else if (rem === 0) txt = fmtNum(full) + ' ' + d.store_unit;
+  else                txt = fmtNum(full) + ' ' + d.store_unit + ' + ' + fmtNum(rem) + ' ' + d.unit;
+  return (neg ? '-' : '') + txt;
+}
+
+function convLine(d) {
+  return hasStoreUnit(d) ? '<div class="inv-conv">≈ ' + toStoreText(d, d.current_stock) + '</div>' : '';
+}
+
+function toRoomQty(d, qty, unitKey) {
+  return (unitKey === 'store' && hasStoreUnit(d)) ? qty * Number(d.pack_size) : qty;
+}
+
+// ยอดแนะนำสั่ง = เติมถึง Max, แสดงเป็นหน่วยคลัง (ปัดขึ้น)
+function orderText(d) {
+  var need = Number(d.max_stock) - Number(d.current_stock);
+  if (!(need > 0)) return '-';
+  if (!hasStoreUnit(d)) return fmtNum(need) + ' ' + d.unit;
+  var packs = Math.ceil(need / Number(d.pack_size));
+  return fmtNum(packs) + ' ' + d.store_unit +
+    '<br><span style="font-size:11px;color:#5f6368;font-weight:400">(= ' + fmtNum(packs * d.pack_size) + ' ' + d.unit + ')</span>';
+}
+
+function buildUnitToggle(pre, defKey) {
+  var d  = currentDrug;
+  var el = document.getElementById(pre + '-unit-toggle');
+  if (!hasStoreUnit(d)) {
+    qtyUnit[pre] = 'room';
+    el.style.display = 'none';
+    el.innerHTML = '';
+  } else {
+    qtyUnit[pre] = defKey;
+    el.style.display = 'flex';
+    el.innerHTML =
+      '<button type="button" data-k="store" onclick="setQtyUnit(\'' + pre + '\',\'store\')">📦 ' + d.store_unit + ' (หน่วยคลัง)</button>' +
+      '<button type="button" data-k="room" onclick="setQtyUnit(\'' + pre + '\',\'room\')">💊 ' + d.unit + ' (หน่วยห้องยา)</button>';
+  }
+  setQtyUnit(pre, qtyUnit[pre]);
+}
+
+function setQtyUnit(pre, key) {
+  qtyUnit[pre] = key;
+  document.querySelectorAll('#' + pre + '-unit-toggle button').forEach(function(b) {
+    b.classList.toggle('on', b.getAttribute('data-k') === key);
+  });
+  updateQtyPreview(pre);
+}
+
+function updateQtyPreview(pre) {
+  var d   = currentDrug;
+  var el  = document.getElementById(pre + '-preview');
+  if (!d || !el) return;
+  var qty = parseFloat(document.getElementById(pre + '-qty').value) || 0;
+  if (!hasStoreUnit(d)) { el.textContent = qty > 0 ? 'หน่วย: ' + d.unit : ''; return; }
+  if (qty <= 0) { el.textContent = '1 ' + d.store_unit + ' = ' + fmtNum(d.pack_size) + ' ' + d.unit; return; }
+  if (qtyUnit[pre] === 'store') {
+    el.textContent = '= ' + fmtNum(qty * d.pack_size) + ' ' + d.unit + ' (บันทึกเข้าระบบเป็นหน่วยห้องยา)';
+  } else {
+    el.textContent = '≈ ' + toStoreText(d, qty);
+  }
+}
+
+function restorePack(el) {
+  if (!(parseFloat(el.value) > 0)) el.value = '1';
+  updatePackHint();
+}
+
+function updatePackHint() {
+  var unit  = ssGetValue('ss-add-unit');
+  var store = ssGetValue('ss-add-store-unit');
+  var pack  = parseFloat(document.getElementById('add-pack').value) || 0;
+  var hint  = document.getElementById('add-pack-hint');
+  hint.textContent = (unit && store && pack > 0) ? '📦 1 ' + store + ' = ' + fmtNum(pack) + ' ' + unit : '';
+  document.querySelectorAll('.add-unit-lbl').forEach(function(s) { s.textContent = unit ? '(' + unit + ')' : ''; });
 }
 
 // ============================================================
